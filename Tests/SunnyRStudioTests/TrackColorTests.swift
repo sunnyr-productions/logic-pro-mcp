@@ -143,3 +143,20 @@ private func makeProject(name: String = "Song") throws -> (root: URL, project: U
         #expect(ProjectInspector.parsePlugin(Array("bplist00 nothing here".utf8), container: 0, slot: 16, names: nil) == nil)
     }
 }
+
+@Suite struct ProjectTimelineTests {
+    @Test func readsTempoFromFixture() throws {
+        let url = try #require(Bundle.module.url(forResource: "ColorExp-B", withExtension: "ProjectData", subdirectory: "Fixtures"))
+        let t = ProjectTimeline.read(try ProjectDataFile(contentsOf: url))
+        #expect(t.tempo == [.init(tick: 0, bpm: 120)])
+        #expect(t.markers.isEmpty)
+    }
+
+    @Test func decodesMarkerText() {
+        var plain = [UInt8](repeating: 0, count: 50) + Array("Chorus }".utf8)
+        plain[24] = 0x14
+        #expect(ProjectTimeline.text(plain) == "Chorus")
+        let rtf = [UInt8](repeating: 0, count: 26) + Array(#"{\rtf1\ansi{\fonttbl\f0 Helvetica;}\f0\fs24 \cf2 Pre Chorus}"#.utf8)
+        #expect(ProjectTimeline.text(rtf) == "Pre Chorus")
+    }
+}

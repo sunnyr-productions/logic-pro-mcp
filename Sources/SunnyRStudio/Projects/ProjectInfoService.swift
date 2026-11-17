@@ -3,7 +3,7 @@ import MCP
 
 /// Command layer for the `logic_project_info` tool (read-only).
 public actor ProjectInfoService {
-    public static let commands = ["summary", "plugins", "find_projects", "hygiene", "trash_unreferenced_audio"]
+    public static let commands = ["summary", "plugins", "timeline", "find_projects", "hygiene", "trash_unreferenced_audio"]
     let makeNames: @Sendable () -> PluginNameTable
     let logicWindowTitles: @Sendable () -> [String]?
     private var names: PluginNameTable?
@@ -69,7 +69,10 @@ public actor ProjectInfoService {
             if !saved.contains("Logic Pro 13") {
                 note += " Colors were decoded for Logic 13 projects; this one was saved by \(saved.isEmpty ? "an unknown version" : saved), so colors may be off."
             }
+            let tl = ProjectTimeline.read(file)
             let out: [String: Value] = [
+                "tempo_changes": .int(tl.tempo.count),
+                "markers": .array(tl.markers.filter { $0.set == 0 }.map { .string("\($0.bar.map { String(format: "%g", $0) } ?? "?"): \($0.name)") }),
                 "project": .string(loc.project.path),
                 "alternative": .string(loc.alternative),
                 "metadata": Self.value(ProjectInspector.metadata(loc)),
@@ -127,6 +130,20 @@ public actor ProjectInfoService {
                 return .object(row)
             }
             return .object(["total": .int(found.count), "projects": .array(rows)])
+
+        case "timeline":
+            let loc = try locate(p)
+            let file = try ProjectDataFile(contentsOf: loc.projectData)
+            let meta = ProjectInspector.metadata(loc)
+            let num = meta["SongSignatureNumerator"] as? Int ?? 4, den = meta["SongSignatureDenominator"] as? Int ?? 4
+            let t = ProjectTimeline.read(file, beatsPerBar: Double(num) * 4 / Double(den))
+            return .object([
+                "project": .string(loc.project.path),
+                "time_signature": .string("\(num)/\(den)"),
+                "tempo": try Value(t.tempo),
+                "markers": try Value(t.markers),
+                "note": "Ticks are 960 per quarter from bar 1. Bars assume the project's main time signature throughout; markers with set > 0 belong to other marker sets. \"##\" in a name is Logic's auto-number.",
+            ])
 
         case "hygiene":
             let loc = try locate(p)
