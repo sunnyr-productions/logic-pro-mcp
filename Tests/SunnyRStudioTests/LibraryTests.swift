@@ -52,3 +52,20 @@ import Testing
         #expect(b.objectValue?["status"]?.stringValue == "ok")
     }
 }
+
+@Suite struct ProjectHygieneTests {
+    @Test func findsUnreferencedAndMissingAudio() throws {
+        let fm = FileManager.default
+        let pkg = fm.temporaryDirectory.appendingPathComponent("hy-\(UUID().uuidString)/Song.logicx")
+        try fm.createDirectory(at: pkg.appendingPathComponent("Media/Audio Files"), withIntermediateDirectories: true)
+        try fm.createDirectory(at: pkg.appendingPathComponent("Alternatives/000"), withIntermediateDirectories: true)
+        try Data(count: 10).write(to: pkg.appendingPathComponent("Media/Audio Files/used.wav"))
+        try Data(count: 10).write(to: pkg.appendingPathComponent("Media/Audio Files/stray.wav"))
+        let meta: NSDictionary = ["AudioFiles": ["Audio Files/used.wav", "Audio Files/gone.wav"], "UnusedAudioFiles": []]
+        meta.write(to: pkg.appendingPathComponent("Alternatives/000/MetaData.plist"), atomically: true)
+        let r = ProjectHygiene.analyze(pkg)
+        #expect(r.unreferenced.map(\.path) == ["Media/Audio Files/stray.wav"])
+        #expect(r.missing == ["Media/Audio Files/gone.wav"])
+        #expect(r.referenced.count == 2)
+    }
+}

@@ -118,13 +118,16 @@ let projectInfoTool = Tool(
     name: "logic_project_info",
     title: "Logic Pro project info",
     description: """
-    Read-only facts from saved Logic projects (no need for Logic to be open).
+    Facts from saved Logic projects (no need for Logic to be open). Only trash_unreferenced_audio writes.
     - summary -> { project: .logicx path, alternative? }  tempo, key, time signature, sample rate, \
       Logic version, track strips with colors, plug-in count, missing plug-ins
     - plugins -> { project, alternative?, missing_only?: Bool }  every plug-in instance: name, \
       component (type:subtype:manufacturer), preset, installed on this Mac
     - find_projects -> { folders?: [paths] (default ~/Music/Logic, ~/Music, ~/Documents, ~/Desktop), \
       query?, include_templates?, limit? }  newest first, with tempo/key/track count
+    - hygiene -> { project }  sizes (media, backups, undo), alternatives, audio files nobody references, \
+      missing audio, Logic's own unused list
+    - trash_unreferenced_audio -> { project, dry_run: true | confirm: true }  project must be closed; Finder Trash
     Reflects the last save of each project.
     """,
     inputSchema: .object([

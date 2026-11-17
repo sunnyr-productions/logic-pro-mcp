@@ -3,12 +3,15 @@ import MCP
 
 /// Command layer for the `logic_project_info` tool (read-only).
 public actor ProjectInfoService {
-    public static let commands = ["summary", "plugins", "find_projects"]
+    public static let commands = ["summary", "plugins", "find_projects", "hygiene", "trash_unreferenced_audio"]
     let makeNames: @Sendable () -> PluginNameTable
+    let logicWindowTitles: @Sendable () -> [String]?
     private var names: PluginNameTable?
 
-    public init(names: @escaping @Sendable () -> PluginNameTable = { PluginNameTable.system() }) {
+    public init(names: @escaping @Sendable () -> PluginNameTable = { PluginNameTable.system() },
+                logicWindowTitles: @escaping @Sendable () -> [String]? = { TrackColorLive.windowTitles() }) {
         self.makeNames = names
+        self.logicWindowTitles = logicWindowTitles
     }
 
     public func handle(_ command: String, _ p: [String: Value]) -> (Value, Bool) {
@@ -124,6 +127,48 @@ public actor ProjectInfoService {
                 return .object(row)
             }
             return .object(["total": .int(found.count), "projects": .array(rows)])
+
+        case "hygiene":
+            let loc = try locate(p)
+            let r = ProjectHygiene.analyze(loc.project)
+            func mb(_ b: Int) -> Value { .double((Double(b) / 1_048_576 * 10).rounded() / 10) }
+            let unrefBytes = r.unreferenced.reduce(0) { $0 + $1.bytes }
+            return .object([
+                "project": .string(loc.project.path),
+                "size_mb": mb(r.totalBytes), "media_mb": mb(r.mediaBytes),
+                "project_backups_mb": mb(r.backupBytes), "undo_data_mb": mb(r.undoBytes),
+                "alternatives": Self.value(r.alternatives),
+                "referenced_audio_files": .int(r.referenced.count),
+                "unreferenced_audio": .array(r.unreferenced.map { .object(["path": .string($0.path), "mb": mb($0.bytes)]) }),
+                "unreferenced_audio_mb": mb(unrefBytes),
+                "missing_audio": .array(r.missing.map(Value.string)),
+                "logic_marked_unused": .array(r.logicUnused.map(Value.string)),
+                "note": "unreferenced = audio inside the package that no alternative's saved file list mentions. Logic's list is written at save time, so save first for an accurate answer.",
+            ])
+
+        case "trash_unreferenced_audio":
+            let loc = try locate(p)
+            guard let titles = logicWindowTitles() else {
+                throw StudioError("cannot_check_open", "Can't tell whether the project is open (no Accessibility permission); quit Logic and retry")
+            }
+            if titles.contains(where: { $0.contains(loc.projectName + ".logicx") }) {
+                throw StudioError("project_open", "Close '\(loc.projectName)' in Logic first")
+            }
+            let r = ProjectHygiene.analyze(loc.project)
+            let urls = r.unreferenced.map { loc.project.appendingPathComponent($0.path).standardizedFileURL }
+            if p["dry_run"]?.boolValue == true || p["confirm"]?.boolValue != true {
+                if p["dry_run"]?.boolValue != true {
+                    throw StudioError("confirmation_required", "This moves \(urls.count) audio file(s) to the Trash; pass dry_run: true to list them or confirm: true")
+                }
+                return .object(["status": "dry_run", "would_trash": .array(urls.map { .string($0.path) })])
+            }
+            var done: [Value] = []
+            for u in urls {
+                var res: NSURL?
+                try FileManager.default.trashItem(at: u, resultingItemURL: &res)
+                done.append(.string(u.lastPathComponent))
+            }
+            return .object(["status": "ok", "trashed": .array(done), "note": "Recoverable from the Finder Trash."])
 
         default:
             throw StudioError("unknown_command", "Unknown command '\(command)'. Commands: \(Self.commands.joined(separator: ", "))")
