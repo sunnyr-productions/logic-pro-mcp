@@ -112,14 +112,40 @@ let keyCommandsTool = Tool(
     annotations: .init(title: "Logic Pro key commands", readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false)
 )
 
+let projectInfo = ProjectInfoService()
+
+let projectInfoTool = Tool(
+    name: "logic_project_info",
+    title: "Logic Pro project info",
+    description: """
+    Read-only facts from saved Logic projects (no need for Logic to be open).
+    - summary -> { project: .logicx path, alternative? }  tempo, key, time signature, sample rate, \
+      Logic version, track strips with colors, plug-in count, missing plug-ins
+    - plugins -> { project, alternative?, missing_only?: Bool }  every plug-in instance: name, \
+      component (type:subtype:manufacturer), preset, installed on this Mac
+    - find_projects -> { folders?: [paths] (default ~/Music/Logic, ~/Music, ~/Documents, ~/Desktop), \
+      query?, include_templates?, limit? }  newest first, with tempo/key/track count
+    Reflects the last save of each project.
+    """,
+    inputSchema: .object([
+        "type": "object",
+        "properties": .object([
+            "command": .object(["type": "string", "enum": .array(ProjectInfoService.commands.map { .string($0) })]),
+            "params": .object(["type": "object", "description": "Command parameters (see description)."]),
+        ]),
+        "required": .array(["command"]),
+    ]),
+    annotations: .init(title: "Logic Pro project info", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false)
+)
+
 let server = Server(
     name: "logic-studio",
-    version: "0.3.0",
+    version: "0.4.0",
     capabilities: .init(tools: .init(listChanged: false))
 )
 
 await server.withMethodHandler(ListTools.self) { _ in
-    ListTools.Result(tools: [pluginManagerTool, trackColorsTool, keyCommandsTool])
+    ListTools.Result(tools: [pluginManagerTool, trackColorsTool, keyCommandsTool, projectInfoTool])
 }
 
 await server.withMethodHandler(CallTool.self) { params in
@@ -134,6 +160,8 @@ await server.withMethodHandler(CallTool.self) { params in
         (value, isError) = await trackColors.handle(command, cmdParams)
     case keyCommandsTool.name:
         (value, isError) = await keyCommands.handle(command, cmdParams)
+    case projectInfoTool.name:
+        (value, isError) = await projectInfo.handle(command, cmdParams)
     default:
         return CallTool.Result(content: [.text(text: "Unknown tool \(params.name)", annotations: nil, _meta: nil)], isError: true)
     }

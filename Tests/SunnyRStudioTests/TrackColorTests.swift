@@ -127,3 +127,19 @@ private func makeProject(name: String = "Song") throws -> (root: URL, project: U
         #expect(abs(br.x - 1139.8) < 1 && abs(br.y - 194.9) < 1.5)
     }
 }
+
+@Suite struct ProjectInspectorTests {
+    @Test func parsesAudioUnitAndBuiltinPayloads() {
+        // name\0, then byte-reversed manufacturer/type/subtype, as Logic 13 writes them.
+        var au = [UInt8](repeating: 0, count: 40) + Array("Decapitator".utf8) + [0]
+        au += Array("yoTS".utf8) + Array("xfua".utf8) + Array(" CED".utf8) + [0, 0] + Array("<?xml aufx".utf8)
+        let p = ProjectInspector.parsePlugin(au, container: 21, slot: 6, names: nil)
+        #expect(p?.name == "Decapitator" && p?.component == "aufx:DEC :SToy" && p?.kind == "audio_unit")
+
+        let builtin = [UInt8](repeating: 0, count: 12) + Array("#default.pst".utf8) + [0, 0] + Array("Linear EQ".utf8) + [0] + Array("GAMETSPP".utf8)
+        let b = ProjectInspector.parsePlugin(builtin, container: 20, slot: 7, names: nil)
+        #expect(b?.name == "Linear EQ" && b?.kind == "logic_builtin")
+
+        #expect(ProjectInspector.parsePlugin(Array("bplist00 nothing here".utf8), container: 0, slot: 16, names: nil) == nil)
+    }
+}
