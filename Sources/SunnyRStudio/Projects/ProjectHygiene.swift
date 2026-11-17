@@ -70,7 +70,10 @@ public enum ProjectHygiene {
         }
         if let e = fm.enumerator(at: media, includingPropertiesForKeys: [.totalFileAllocatedSizeKey], options: [.skipsHiddenFiles]) {
             for case let f as URL in e where audioExtensions.contains(f.pathExtension.lowercased()) {
-                let rel = prefix + f.path.dropFirst(base.path.count + 1)
+                let full = f.resolvingSymlinksInPath().path
+                let root = base.resolvingSymlinksInPath().path
+                guard full.hasPrefix(root + "/") else { continue }
+                let rel = prefix + full.dropFirst(root.count + 1)
                 if !r.referenced.contains(rel) {
                     r.unreferenced.append((rel, (try? f.resourceValues(forKeys: [.totalFileAllocatedSizeKey]).totalFileAllocatedSize) ?? 0))
                 }
