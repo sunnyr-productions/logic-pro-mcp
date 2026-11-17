@@ -68,7 +68,7 @@ let package = Package(
             name: "SunnyRStudio",
             dependencies: [.product(name: "MCP", package: "swift-sdk")],
             path: "Sources/SunnyRStudio",
-            linkerSettings: [.linkedFramework("AVFoundation"), .linkedFramework("AppKit")]
+            linkerSettings: [.linkedFramework("AVFoundation"), .linkedFramework("AppKit"), .linkedFramework("ApplicationServices"), .linkedFramework("CoreGraphics")]
         ),
         .executableTarget(
             name: "SunnyRStudioMCP",
@@ -78,7 +78,8 @@ let package = Package(
         .testTarget(
             name: "SunnyRStudioTests",
             dependencies: ["SunnyRStudio", .product(name: "Testing", package: "swift-testing")],
-            path: "Tests/SunnyRStudioTests"
+            path: "Tests/SunnyRStudioTests",
+            resources: [.copy("Fixtures")]
         ),
         .testTarget(
             name: "LogicProMCPTests",

@@ -1,0 +1,170 @@
+import Foundation
+
+/// Read-only walker + single-byte patcher for Logic's binary `ProjectData`
+/// (`<project>.logicx/Alternatives/NNN/ProjectData`).
+///
+/// Format (reverse-engineered, Logic 13.0): header chunks, then a flat stream of records.
+/// Record = 36-byte header (byte-reversed ASCII 4CC tag at +0, object id at +8, u64 LE payload
+/// length at +28) + payload. Channel strips are `Envi` records: name length at payload +158,
+/// UTF-8 name at +160, color flag at +154, track color id (TrackColorPalette) at +155.
+public struct ProjectDataFile {
+    public struct Record: Sendable {
+        public let offset: Int
+        public let tag: String
+        public let objectID: String
+        public let payloadOffset: Int
+        public let payloadLength: Int
+    }
+
+    public struct Strip: Codable, Sendable, Equatable {
+        public let objectID: String
+        public let name: String
+        public let colorID: Int
+        public let colorFlag: Int
+        public let kind: Int
+        /// File offset of the color byte.
+        public let colorOffset: Int
+
+        enum CodingKeys: String, CodingKey {
+            case name, kind
+            case objectID = "object_id", colorID = "color_id", colorFlag = "color_flag", colorOffset = "color_offset"
+        }
+    }
+
+    static let headerSize = 36
+    static let colorOffset = 155
+    static let flagOffset = 154
+    static let nameLengthOffset = 158
+    static let nameOffset = 160
+
+    public private(set) var data: Data
+    public let records: [Record]
+
+    public init(data: Data) throws {
+        self.data = data
+        self.records = try Self.walk(data)
+    }
+
+    public init(contentsOf url: URL) throws {
+        try self.init(data: Data(contentsOf: url))
+    }
+
+    static func isTag(_ b: [UInt8], _ o: Int, range: ClosedRange<UInt8>) -> Bool {
+        o + 4 <= b.count && (o..<o + 4).allSatisfy { range.contains(b[$0]) }
+    }
+
+    static func u64(_ b: [UInt8], _ o: Int) -> UInt64 {
+        (0..<8).reduce(UInt64(0)) { $0 | UInt64(b[o + $1]) << (8 * UInt64($1)) }
+    }
+
+    static func walk(_ data: Data) throws -> [Record] {
+        let b = [UInt8](data)
+        let n = b.count
+        guard n > 0x3C + headerSize, b[0] == 0x23, b[1] == 0x47, b[2] == 0xC0, b[3] == 0xAB else {
+            throw StudioError("not_project_data", "Not a Logic ProjectData file")
+        }
+        // Find the first offset where a consistent walk of 20 records begins.
+        var start: Int?
+        var o = 0x3C + headerSize
+        search: while o + headerSize <= n {
+            defer { o += 1 }
+            guard isTag(b, o, range: 65...122) else { continue }
+            var p = o
+            for _ in 0..<20 {
+                guard p + headerSize <= n else { continue search }
+                let len = u64(b, p + 28)
+                guard len <= UInt64(n) else { continue search }
+                p += headerSize + Int(len)
+                if p == n { break }
+                guard isTag(b, p, range: 32...126) else { continue search }
+            }
+            start = o
+            break
+        }
+        guard var p = start else { throw StudioError("not_project_data", "Could not find the record stream") }
+        var out: [Record] = []
+        while p + headerSize <= n {
+            let len = u64(b, p + 28)
+            guard len <= UInt64(n - p - headerSize) else {
+                throw StudioError("corrupt_project_data", "Record at \(p) overruns the file")
+            }
+            let tag = String(decoding: b[p..<p + 4].reversed(), as: UTF8.self)
+            let oid = b[p + 8..<p + 12].map { String(format: "%02x", $0) }.joined()
+            out.append(Record(offset: p, tag: tag, objectID: oid, payloadOffset: p + headerSize, payloadLength: Int(len)))
+            p += headerSize + Int(len)
+        }
+        guard p == n else { throw StudioError("corrupt_project_data", "Trailing \(n - p) bytes after the last record") }
+        return out
+    }
+
+    /// Named channel strips (`Envi` records with a name), in file order.
+    public var strips: [Strip] {
+        let b = [UInt8](data)
+        return records.compactMap { r in
+            guard r.tag == "Envi", r.payloadLength > Self.nameOffset else { return nil }
+            let po = r.payloadOffset
+            let len = Int(b[po + Self.nameLengthOffset])
+            guard len > 0, Self.nameOffset + len <= r.payloadLength else { return nil }
+            let name = String(decoding: b[po + Self.nameOffset..<po + Self.nameOffset + len], as: UTF8.self)
+            return Strip(
+                objectID: r.objectID, name: name,
+                colorID: Int(b[po + Self.colorOffset]), colorFlag: Int(b[po + Self.flagOffset]),
+                kind: Int(b[po + 45]), colorOffset: po + Self.colorOffset
+            )
+        }
+    }
+
+    /// Sets the color byte of each strip. Length-preserving; re-walks the result as a check.
+    public mutating func setColor(_ id: Int, objectIDs: Set<String>) throws {
+        guard TrackColorPalette.idRange.contains(id) else { throw StudioError("invalid_color", "Color id must be 1...120") }
+        let targets = strips.filter { objectIDs.contains($0.objectID) }
+        guard targets.count == objectIDs.count else { throw StudioError("strip_not_found", "Some strips are not in this file") }
+        for s in targets { data[data.startIndex + s.colorOffset] = UInt8(id) }
+        let check = try ProjectDataFile(data: data)
+        guard check.records.count == records.count else { throw StudioError("internal", "Record count changed after patch") }
+    }
+}
+
+/// Finds the ProjectData inside a `.logicx` package (or accepts a direct ProjectData path).
+public enum LogicProjectLocator {
+    public struct Located: Sendable {
+        public let project: URL
+        public let projectData: URL
+        public let alternative: String
+        public var projectName: String { project.deletingPathExtension().lastPathComponent }
+    }
+
+    public static func locate(_ path: String, alternative: Int? = nil) throws -> Located {
+        let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath).standardizedFileURL
+        let fm = FileManager.default
+        if url.lastPathComponent == "ProjectData" {
+            guard fm.fileExists(atPath: url.path) else { throw StudioError("project_not_found", "No file at \(url.path)") }
+            let alt = url.deletingLastPathComponent()
+            return Located(project: alt.deletingLastPathComponent().deletingLastPathComponent(), projectData: url, alternative: alt.lastPathComponent)
+        }
+        guard url.pathExtension == "logicx" else {
+            throw StudioError("invalid_params", "'project' must be a .logicx package or a ProjectData file")
+        }
+        let alts = url.appendingPathComponent("Alternatives")
+        let names = ((try? fm.contentsOfDirectory(atPath: alts.path)) ?? []).filter {
+            fm.fileExists(atPath: alts.appendingPathComponent($0).appendingPathComponent("ProjectData").path)
+        }.sorted()
+        guard !names.isEmpty else { throw StudioError("project_not_found", "No alternatives with ProjectData in \(url.path)") }
+        let chosen: String
+        if let alternative {
+            let want = String(format: "%03d", alternative)
+            guard names.contains(want) else {
+                throw StudioError("alternative_not_found", "Alternative \(want) not found; have \(names.joined(separator: ", "))")
+            }
+            chosen = want
+        } else {
+            // The most recently saved alternative is the one Logic opens by default.
+            func mtime(_ n: String) -> Date {
+                let p = alts.appendingPathComponent(n).appendingPathComponent("ProjectData").path
+                return ((try? fm.attributesOfItem(atPath: p))?[.modificationDate] as? Date) ?? .distantPast
+            }
+            chosen = names.max { mtime($0) < mtime($1) }!
+        }
+        return Located(project: url, projectData: alts.appendingPathComponent(chosen).appendingPathComponent("ProjectData"), alternative: chosen)
+    }
+}

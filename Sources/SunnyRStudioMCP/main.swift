@@ -45,23 +45,62 @@ let pluginManagerTool = Tool(
     annotations: .init(title: "Logic Pro Plug-in Manager", readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false)
 )
 
+let trackColors = TrackColorService()
+
+let trackColorsTool = Tool(
+    name: "logic_track_colors",
+    title: "Logic Pro track colors",
+    description: """
+    Read and set Logic Pro track (channel strip) colors. Logic stores a color as a palette id 1...120 \
+    (the 24 x 5 grid in View > Colors). Colors can be given as an id, "[shade] hue" ("dark teal", \
+    "violet"; shades bright/light/medium/dark/deep, default medium), "#RRGGBB" (nearest swatch), \
+    "row,col", or {row, column}.
+    Commands and params:
+    - palette -> {}  (all 120 colors: id, row, column, name, approximate hex)
+    - read -> { project: path to .logicx (or its ProjectData), alternative?: Int, query?: name filter }
+      Reads the last SAVED state, so it works with Logic closed.
+    - set -> { project, strips: [names or object ids], color, alternative?, all_matches?: Bool, dry_run?: Bool }
+      Edits the saved project file. The project must NOT be open in Logic. Backs up ProjectData first.
+    - set_live -> { color, verify?: Bool, close_palette?: Bool (default true) }
+      Colors the tracks currently SELECTED in the running Logic by clicking the palette swatch. Needs the
+      screen unlocked and Accessibility permission; moves the mouse for one click. verify: true saves the
+      project and reports which strips changed. Select tracks first (e.g. with upstream logic_tracks).
+    - list_backups -> {} ; restore_backup -> { backup_id, confirm: true }  (project must be closed)
+    """,
+    inputSchema: .object([
+        "type": "object",
+        "properties": .object([
+            "command": .object(["type": "string", "enum": .array(TrackColorService.commands.map { .string($0) })]),
+            "params": .object(["type": "object", "description": "Command parameters (see description)."]),
+        ]),
+        "required": .array(["command"]),
+    ]),
+    annotations: .init(title: "Logic Pro track colors", readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false)
+)
+
 let server = Server(
     name: "logic-studio",
-    version: "0.1.0",
+    version: "0.2.0",
     capabilities: .init(tools: .init(listChanged: false))
 )
 
 await server.withMethodHandler(ListTools.self) { _ in
-    ListTools.Result(tools: [pluginManagerTool])
+    ListTools.Result(tools: [pluginManagerTool, trackColorsTool])
 }
 
 await server.withMethodHandler(CallTool.self) { params in
-    guard params.name == pluginManagerTool.name else {
-        return CallTool.Result(content: [.text(text: "Unknown tool \(params.name)", annotations: nil, _meta: nil)], isError: true)
-    }
     let command = params.arguments?["command"]?.stringValue ?? ""
     let cmdParams = params.arguments?["params"]?.objectValue ?? [:]
-    let (value, isError) = await pluginManager.handle(command, cmdParams)
+    let value: Value
+    let isError: Bool
+    switch params.name {
+    case pluginManagerTool.name:
+        (value, isError) = await pluginManager.handle(command, cmdParams)
+    case trackColorsTool.name:
+        (value, isError) = await trackColors.handle(command, cmdParams)
+    default:
+        return CallTool.Result(content: [.text(text: "Unknown tool \(params.name)", annotations: nil, _meta: nil)], isError: true)
+    }
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
     let text = (try? String(decoding: encoder.encode(value), as: UTF8.self)) ?? "\(value)"
