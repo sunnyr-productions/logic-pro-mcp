@@ -78,14 +78,48 @@ let trackColorsTool = Tool(
     annotations: .init(title: "Logic Pro track colors", readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false)
 )
 
+let keyCommands = KeyCommandService()
+
+let keyCommandsTool = Tool(
+    name: "logic_key_commands",
+    title: "Logic Pro key commands",
+    description: """
+    Search Logic Pro's key commands and change their keyboard shortcuts. Names come from a catalog \
+    extracted from the installed Logic binary (cached per Logic version, ~1,700 commands); \
+    assignments are Logic's active set in its preferences. Writes require Logic Pro to be QUIT \
+    (it rewrites key commands on quit), back up the current set first, and take effect on next launch.
+    Shortcuts: "⌥⌘R", "opt+cmd+r", "shift+F5", "ctrl+up", "keypad 7", "keypadenter", "digit1", "space".
+    Commands and params:
+    - status -> {}
+    - search -> { query?, group?: window group (e.g. "Global", "Mixer", "Piano Roll"), assigned?: Bool, shortcut?: find what a shortcut does, limit? }
+    - get -> { command: name or id }
+    - list_assigned -> { group? }
+    - conflicts -> {}  (one shortcut on several commands in overlapping windows)
+    - assign -> { command, shortcut, replace?: Bool (move it from commands that use it), group?: disambiguate, dry_run? }
+    - unassign -> { command, dry_run? }
+    - list_presets -> {} ; list_backups -> {} ; restore_backup -> { backup_id, confirm: true }
+    - refresh_catalog -> {}  (re-extract after a Logic update; takes ~30 s)
+    Some assigned ids have no catalog name (shown as "Unknown command #id").
+    """,
+    inputSchema: .object([
+        "type": "object",
+        "properties": .object([
+            "command": .object(["type": "string", "enum": .array(KeyCommandService.commands.map { .string($0) })]),
+            "params": .object(["type": "object", "description": "Command parameters (see description)."]),
+        ]),
+        "required": .array(["command"]),
+    ]),
+    annotations: .init(title: "Logic Pro key commands", readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false)
+)
+
 let server = Server(
     name: "logic-studio",
-    version: "0.2.0",
+    version: "0.3.0",
     capabilities: .init(tools: .init(listChanged: false))
 )
 
 await server.withMethodHandler(ListTools.self) { _ in
-    ListTools.Result(tools: [pluginManagerTool, trackColorsTool])
+    ListTools.Result(tools: [pluginManagerTool, trackColorsTool, keyCommandsTool])
 }
 
 await server.withMethodHandler(CallTool.self) { params in
@@ -98,6 +132,8 @@ await server.withMethodHandler(CallTool.self) { params in
         (value, isError) = await pluginManager.handle(command, cmdParams)
     case trackColorsTool.name:
         (value, isError) = await trackColors.handle(command, cmdParams)
+    case keyCommandsTool.name:
+        (value, isError) = await keyCommands.handle(command, cmdParams)
     default:
         return CallTool.Result(content: [.text(text: "Unknown tool \(params.name)", annotations: nil, _meta: nil)], isError: true)
     }
