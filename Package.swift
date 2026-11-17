@@ -7,6 +7,7 @@ let package = Package(
     products: [
         .executable(name: "LogicProMCP", targets: ["LogicProMCPCLI"]),
         .library(name: "LogicProMCPKit", targets: ["LogicProMCP"]),
+        .executable(name: "SunnyRStudioMCP", targets: ["SunnyRStudioMCP"]),
     ],
     dependencies: [
         // swift-sdk 0.11.0+ adopts the short-form
@@ -61,6 +62,23 @@ let package = Package(
             name: "LogicProMCPCLI",
             dependencies: ["LogicProMCP"],
             path: "Sources/LogicProMCPCLI"
+        ),
+        // Sunny*R fork additions. Kept in their own targets so upstream merges stay clean.
+        .target(
+            name: "SunnyRStudio",
+            dependencies: [.product(name: "MCP", package: "swift-sdk")],
+            path: "Sources/SunnyRStudio",
+            linkerSettings: [.linkedFramework("AVFoundation"), .linkedFramework("AppKit")]
+        ),
+        .executableTarget(
+            name: "SunnyRStudioMCP",
+            dependencies: ["SunnyRStudio", .product(name: "MCP", package: "swift-sdk")],
+            path: "Sources/SunnyRStudioMCP"
+        ),
+        .testTarget(
+            name: "SunnyRStudioTests",
+            dependencies: ["SunnyRStudio", .product(name: "Testing", package: "swift-testing")],
+            path: "Tests/SunnyRStudioTests"
         ),
         .testTarget(
             name: "LogicProMCPTests",
