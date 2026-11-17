@@ -12,21 +12,31 @@ Guiding rule: prefer **files on disk** (exact, works with Logic closed or the Ma
 |---|---|---|---|
 | `logic_plugin_manager` | categories, favorites, hide, nicknames | Tags database files (Logic quit) | unit tests; live write test pending |
 | `logic_track_colors` | palette, read, set (offline), set_live | ProjectData byte +155 / Colors palette click | offline write re-opened in Logic ✅; set_live not yet run live |
-| `logic_key_commands` | search, what-does-this-shortcut-do, conflicts, assign/unassign, backups | id→name catalog extracted from Logic.framework; prefs `KeyCommands` (Logic quit) | catalog vs defaults ✅; live write test pending |
+| `logic_key_commands` | search, what-does-this-shortcut-do, conflicts, assign/unassign, backups | id→name catalog extracted from Logic.framework; prefs `KeyCommands` (Logic quit) | catalog vs defaults ✅; write survived a Logic launch + quit ✅ (in-UI check pending) |
 | `logic_project_info` | summary (tracks + plug-in chains), plug-ins by track, missing plug-ins, tempo map + markers, hygiene (unreferenced/missing audio, backups), find projects | MetaData.plist + ProjectData (AuCU, Envi, EvSq, TxSq) | real projects ✅ |
 | `logic_library` | patches, channel strips, presets, templates: list/inspect/audit/backup/rename/trash | ~/Music/Audio Music Apps | your library ✅ |
+| `logic_settings` | search/get/set app settings, snapshot + diff to map any Settings control | prefs `com.apple.logic10` (Logic quit) | write survived a Logic launch + quit ✅ |
+| `logic_track_colors auto_color` | color strips by name rules (drums red, bass orange, …) | ProjectData +155 | dry run on a real session ✅ |
+
+## Needs you at the Mac
+- Automation decoding (draw 2 points, save) — then offline automation writing.
+- `set_live` palette click (one run to confirm the geometry).
+- Press a shortcut assigned by `logic_key_commands` inside Logic (final in-UI check).
+- Plug-in Manager: one write with Logic quit, then look at the sidebar.
+- Studio profile: your color/naming/chain preferences.
 
 ## Next (ordered by value / feasibility)
 1. **Automation writing.** Guide: modes Read/Touch/Latch/Write (+Trim, Relative); track vs region automation;
    Mix > Convert Automation; Automation Event List (⌃⌘E); Automation Quick Access.
    - Live path: set mode (Latch) on the track + move the parameter via MCU/CoreMIDI (upstream channels)
      during playback/cycle → records real automation. Then read back from ProjectData.
+     Tried remotely 2026-11-17: upstream's MCU port was held by another server instance, and the
+     menu-only routes (Create Track Automation) need a selection/cycle range drawn in the Tracks area.
    - Offline path: differential save experiment (draw 2 points, save, diff) to learn the event format,
      then write ramps/curves directly. Needs ~5 min with the screen.
 2. ~~Track ↔ plug-in mapping~~ done: strip u16 after the name = container + 1.
-3. **Settings.** Logic > Settings lives in `com.apple.logic10` prefs (opaque key names). Map the useful
-   ones by differential reads (toggle in UI, diff prefs), then expose named get/set (Logic quit).
-   Project settings live in ProjectData; same differential method.
+3. **Settings**: app settings done (logic_settings). Next: add notes for more keys via snapshot/diff
+   sessions; project settings live in ProjectData (same differential method).
 4. ~~Library management~~ done (logic_library).
 5. **Markers / tempo**: reading done (EvSq type 0x12 / 0x60). Writing offline needs record resizing
    (inserting 48-byte events + TxSq records); live writing works through upstream create/rename_marker.
@@ -36,8 +46,9 @@ Guiding rule: prefer **files on disk** (exact, works with Logic closed or the Ma
 7. ~~Session hygiene~~ done (project_info hygiene / trash_unreferenced_audio).
 8. **Bounce/export recipes**: stems (File > Export > All Tracks as Audio Files), mastering bounce;
    upstream has export plan/run — add presets and naming conventions.
-9. **Studio profile**: one JSON describing your preferences (default colors per instrument family,
-   naming rules, key-command overrides, favorite plug-in chains) applied by the tools above.
+9. **Studio profile**: one JSON describing your preferences (color rules — auto_color takes them today —
+   naming rules, key-command overrides, favorite plug-in chains) applied by the tools above. Needs your
+   preferences.
 
 ## Logic 13 features worth knowing (from "What's new in Logic Pro 13")
 Intelligent assistant (Creator Studio, beta), unified Browser (incl. Splice), Stem Splitter for drum
