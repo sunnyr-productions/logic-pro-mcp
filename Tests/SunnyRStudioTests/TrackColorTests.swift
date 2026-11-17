@@ -171,3 +171,20 @@ private func makeProject(name: String = "Song") throws -> (root: URL, project: U
         #expect(containers.isSuperset(of: [0, 1, 2]))
     }
 }
+
+@Suite struct AutoColorTests {
+    @Test func appliesRulesByName() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("ac-\(UUID().uuidString)")
+        let alt = root.appendingPathComponent("Song.logicx/Alternatives/000")
+        try FileManager.default.createDirectory(at: alt, withIntermediateDirectories: true)
+        let url = try #require(Bundle.module.url(forResource: "ColorExp-B", withExtension: "ProjectData", subdirectory: "Fixtures"))
+        try FileManager.default.copyItem(at: url, to: alt.appendingPathComponent("ProjectData"))
+        let svc = TrackColorService(backupDirectory: root.appendingPathComponent("b"), logicWindowTitles: { [] })
+        let project = Value.string(root.appendingPathComponent("Song.logicx").path)
+        let (v, err) = await svc.handle("auto_color", ["project": project, "rules": [["match": ["audio 3"], "color": "deep violet"]]])
+        #expect(!err, "\(v)")
+        let strips = try ProjectDataFile(contentsOf: alt.appendingPathComponent("ProjectData")).strips
+        #expect(strips.first { $0.name == "Audio 3" }?.colorID == 72)
+        #expect(strips.first { $0.name == "Audio 1" }?.colorID == 16)
+    }
+}

@@ -3,7 +3,7 @@ import MCP
 
 /// Command layer for the `logic_track_colors` tool.
 public actor TrackColorService {
-    public static let commands = ["palette", "read", "set", "set_live", "list_backups", "restore_backup"]
+    public static let commands = ["palette", "read", "set", "auto_color", "set_live", "list_backups", "restore_backup"]
     public static let defaultBackupDirectory = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent("Library/Application Support/SunnyRStudio/ProjectDataBackups")
 
@@ -92,6 +92,33 @@ public actor TrackColorService {
                 "note": "Open the project in Logic to see the change. restore_backup undoes it.",
             ])
 
+        case "auto_color":
+            let loc = try locate(p)
+            var file = try ProjectDataFile(contentsOf: loc.projectData)
+            let rules = try Self.rules(p["rules"])
+            let skip: Set<String> = ["No Output", "MIDI Click", "(Folder)", "Sequencer Input", "Physical Input", "Input View",
+                                     "Input Notes", "Preview", "Click", "Master", "Stereo Out", "Output", "Not Assigned"]
+            var plan: [(ProjectDataFile.Strip, Int, String)] = []
+            for strip in file.strips where !skip.contains(strip.name) {
+                let lower = strip.name.lowercased()
+                if let rule = rules.first(where: { r in r.words.contains { lower.contains($0) } }), strip.colorID != rule.color {
+                    plan.append((strip, rule.color, rule.label))
+                }
+            }
+            let changes: [Value] = plan.map { s, c, label in
+                .object(["name": .string(s.name), "from": .string(TrackColorPalette.entry(s.colorID)?.name ?? "id \(s.colorID)"),
+                         "to": .string(TrackColorPalette.entry(c)!.name), "rule": .string(label)])
+            }
+            if plan.isEmpty { return .object(["status": "no_change", "changes": .array([])]) }
+            if p["dry_run"]?.boolValue == true { return .object(["status": "dry_run", "changes": .array(changes)]) }
+            try requireClosed(loc)
+            for (color, group) in Dictionary(grouping: plan, by: { $0.1 }) {
+                try file.setColor(color, objectIDs: Set(group.map { $0.0.objectID }))
+            }
+            let backup = try backUp(loc)
+            try file.data.write(to: loc.projectData, options: .atomic)
+            return .object(["status": "ok", "backup_id": .string(backup), "changes": .array(changes)])
+
         case "set_live":
             let colorID = try color(p)
             let verify = p["verify"]?.boolValue ?? false
@@ -156,6 +183,33 @@ public actor TrackColorService {
 
         default:
             throw StudioError("unknown_command", "Unknown command '\(command)'. Commands: \(Self.commands.joined(separator: ", "))")
+        }
+    }
+
+    struct Rule { let label: String; let words: [String]; let color: Int }
+
+    /// Default family colors; override with rules: [{ match: ["kick","snare"], color: "red" }].
+    static let defaultRules: [(String, [String], String)] = [
+        ("drums", ["kick", "snare", "hat", "tom", "drum", "perc", "clap", "cymbal", "overhead", "oh ", "room", "808", "dmd", "beat"], "medium red"),
+        ("bass", ["bass", "sub"], "medium orange"),
+        ("guitar", ["guitar", "gtr", "strat", "acoustic"], "medium gold"),
+        ("keys", ["piano", "keys", "rhodes", "wurli", "organ", "clav"], "medium olive"),
+        ("synth", ["synth", "pad", "lead", "arp", "prophet", "juno", "moog"], "medium teal"),
+        ("vocals", ["vox", "vocal", "voice", "lead vox", "bgv", "harmony", "adlib", "choir"], "medium violet"),
+        ("fx & returns", ["verb", "reverb", "dly", "delay", "fx", "crush"], "dark cobalt"),
+        ("buses", ["bus", "pre", "post", "mid", "sides", "out"], "dark azure"),
+    ]
+
+    static func rules(_ v: Value?) throws -> [Rule] {
+        guard let arr = v?.arrayValue else {
+            return try defaultRules.map { Rule(label: $0.0, words: $0.1, color: try TrackColorPalette.resolve($0.2)) }
+        }
+        return try arr.enumerated().map { i, r in
+            guard let o = r.objectValue else { throw StudioError("invalid_params", "Each rule is { match: [words], color }") }
+            let words = (o["match"]?.arrayValue?.compactMap(\.stringValue) ?? [o["match"]?.stringValue].compactMap { $0 }).map { $0.lowercased() }
+            guard !words.isEmpty, let c = o["color"] else { throw StudioError("invalid_params", "Rule \(i) needs match and color") }
+            let color = try c.intValue.map { try TrackColorPalette.resolve(String($0)) } ?? TrackColorPalette.resolve(c.stringValue ?? "")
+            return Rule(label: o["label"]?.stringValue ?? words.joined(separator: "/"), words: words, color: color)
         }
     }
 

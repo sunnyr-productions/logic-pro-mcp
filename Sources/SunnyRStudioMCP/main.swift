@@ -61,6 +61,9 @@ let trackColorsTool = Tool(
       Reads the last SAVED state, so it works with Logic closed.
     - set -> { project, strips: [names or object ids], color, alternative?, all_matches?: Bool, dry_run?: Bool }
       Edits the saved project file. The project must NOT be open in Logic. Backs up ProjectData first.
+    - auto_color -> { project, rules?: [{ match: [words], color, label? }], dry_run? }  color every strip whose
+      name contains a rule's word (first rule wins). Default families: drums red, bass orange, guitar gold,
+      keys olive, synth teal, vocals violet, fx/returns dark cobalt, buses dark azure. Project must be closed.
     - set_live -> { color, verify?: Bool, close_palette?: Bool (default true) }
       Colors the tracks currently SELECTED in the running Logic by clicking the palette swatch. Needs the
       screen unlocked and Accessibility permission; moves the mouse for one click. verify: true saves the
