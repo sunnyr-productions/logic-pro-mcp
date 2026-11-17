@@ -138,6 +138,36 @@ let projectInfoTool = Tool(
     annotations: .init(title: "Logic Pro project info", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false)
 )
 
+let library = LibraryService()
+
+let libraryTool = Tool(
+    name: "logic_library",
+    title: "Logic Pro user library",
+    description: """
+    Your Logic content in ~/Music/Audio Music Apps: patches, channel strip settings (.cst), plug-in \
+    presets (Plug-In Settings), project templates, key-command presets, Step Sequencer settings.
+    Kinds: patches, channel_strips, plugin_presets, templates, key_command_presets, step_sequencer.
+    - overview -> {}  counts per kind
+    - list -> { kind, query?, folder?, limit? }
+    - inspect -> { path }  plug-ins inside a patch/.cst/template (+ which are not installed), patch channels & sends
+    - audit -> { include_templates?: Bool }  presets/patches that use missing plug-ins, preset folders for
+      plug-ins not on this Mac, empty preset folders
+    - backup -> { kinds?: [kind] }  copy those folders to Application Support/SunnyRStudio/LibraryBackups
+    - list_backups -> {}
+    - rename -> { path, new_name, dry_run? }  inside the library only, keeps the extension
+    - trash -> { paths: [..], confirm: true | dry_run: true }  moves to the Finder Trash (recoverable)
+    """,
+    inputSchema: .object([
+        "type": "object",
+        "properties": .object([
+            "command": .object(["type": "string", "enum": .array(LibraryService.commands.map { .string($0) })]),
+            "params": .object(["type": "object", "description": "Command parameters (see description)."]),
+        ]),
+        "required": .array(["command"]),
+    ]),
+    annotations: .init(title: "Logic Pro user library", readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false)
+)
+
 let server = Server(
     name: "logic-studio",
     version: "0.4.0",
@@ -145,7 +175,7 @@ let server = Server(
 )
 
 await server.withMethodHandler(ListTools.self) { _ in
-    ListTools.Result(tools: [pluginManagerTool, trackColorsTool, keyCommandsTool, projectInfoTool])
+    ListTools.Result(tools: [pluginManagerTool, trackColorsTool, keyCommandsTool, projectInfoTool, libraryTool])
 }
 
 await server.withMethodHandler(CallTool.self) { params in
@@ -162,6 +192,8 @@ await server.withMethodHandler(CallTool.self) { params in
         (value, isError) = await keyCommands.handle(command, cmdParams)
     case projectInfoTool.name:
         (value, isError) = await projectInfo.handle(command, cmdParams)
+    case libraryTool.name:
+        (value, isError) = await library.handle(command, cmdParams)
     default:
         return CallTool.Result(content: [.text(text: "Unknown tool \(params.name)", annotations: nil, _meta: nil)], isError: true)
     }

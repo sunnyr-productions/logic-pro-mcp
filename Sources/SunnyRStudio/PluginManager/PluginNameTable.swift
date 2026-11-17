@@ -50,6 +50,11 @@ public struct PluginNameTable: Sendable {
         return PluginNameTable(audioUnits: aus, logicMapping: mapping)
     }
 
+    /// Every display name known on this Mac: registered Audio Units plus Logic's built-ins.
+    public var allNames: Set<String> {
+        Set(audioUnits.values.map(\.name)).union(logicMapping.values)
+    }
+
     public func name(for id: PluginID, nickname: String? = nil) -> PluginName {
         if let au = audioUnits[id] { return au }
         for key in id.defaultMappingKeys {

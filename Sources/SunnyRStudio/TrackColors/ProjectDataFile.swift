@@ -45,6 +45,13 @@ public struct ProjectDataFile {
         self.records = try Self.walk(data)
     }
 
+    /// For files that are a bare record stream with no ProjectData header (e.g. `.cst`
+    /// channel strip settings, `#Root.cst` inside `.patch` bundles).
+    public init(recordStream data: Data) throws {
+        self.data = data
+        self.records = try Self.walkRecords([UInt8](data), from: 0)
+    }
+
     public init(contentsOf url: URL) throws {
         try self.init(data: Data(contentsOf: url))
     }
@@ -81,7 +88,14 @@ public struct ProjectDataFile {
             start = o
             break
         }
-        guard var p = start else { throw StudioError("not_project_data", "Could not find the record stream") }
+        guard let start else { throw StudioError("not_project_data", "Could not find the record stream") }
+        return try walkRecords(b, from: start)
+    }
+
+    static func walkRecords(_ b: [UInt8], from start: Int) throws -> [Record] {
+        let n = b.count
+        guard n >= headerSize, isTag(b, start, range: 32...126) else { throw StudioError("not_project_data", "No records found") }
+        var p = start
         var out: [Record] = []
         while p + headerSize <= n {
             let len = u64(b, p + 28)
