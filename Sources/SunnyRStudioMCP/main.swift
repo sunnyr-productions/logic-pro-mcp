@@ -172,14 +172,42 @@ let libraryTool = Tool(
     annotations: .init(title: "Logic Pro user library", readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false)
 )
 
+let settings = SettingsService()
+
+let settingsTool = Tool(
+    name: "logic_settings",
+    title: "Logic Pro settings",
+    description: """
+    Logic Pro's app settings (Logic Pro > Settings and other app-wide preferences in com.apple.logic10). \
+    Plain values only (on/off, numbers, text); window positions, licensing and key commands are excluded. \
+    set requires Logic to be QUIT (it rewrites settings on quit) and snapshots everything first.
+    - search -> { query?, limit? }  keys contain words like Metronome, Bounce, Automation, Record, MP3, Export
+    - get -> { key }
+    - set -> { key, value (same type as current), dry_run? }
+    - snapshot -> { label? } ; diff -> { snapshot_id }  learn which key a Settings control changes:
+      snapshot, change it in Logic, quit Logic, diff
+    - list_snapshots -> {} ; restore_snapshot -> { snapshot_id, confirm: true }
+    Meanings come from key names; notes are given where known. Enum-like integers are unverified.
+    """,
+    inputSchema: .object([
+        "type": "object",
+        "properties": .object([
+            "command": .object(["type": "string", "enum": .array(SettingsService.commands.map { .string($0) })]),
+            "params": .object(["type": "object", "description": "Command parameters (see description)."]),
+        ]),
+        "required": .array(["command"]),
+    ]),
+    annotations: .init(title: "Logic Pro settings", readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false)
+)
+
 let server = Server(
     name: "logic-studio",
-    version: "0.4.0",
+    version: "0.5.0",
     capabilities: .init(tools: .init(listChanged: false))
 )
 
 await server.withMethodHandler(ListTools.self) { _ in
-    ListTools.Result(tools: [pluginManagerTool, trackColorsTool, keyCommandsTool, projectInfoTool, libraryTool])
+    ListTools.Result(tools: [pluginManagerTool, trackColorsTool, keyCommandsTool, projectInfoTool, libraryTool, settingsTool])
 }
 
 await server.withMethodHandler(CallTool.self) { params in
@@ -198,6 +226,8 @@ await server.withMethodHandler(CallTool.self) { params in
         (value, isError) = await projectInfo.handle(command, cmdParams)
     case libraryTool.name:
         (value, isError) = await library.handle(command, cmdParams)
+    case settingsTool.name:
+        (value, isError) = await settings.handle(command, cmdParams)
     default:
         return CallTool.Result(content: [.text(text: "Unknown tool \(params.name)", annotations: nil, _meta: nil)], isError: true)
     }
