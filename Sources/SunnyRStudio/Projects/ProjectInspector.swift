@@ -81,7 +81,8 @@ public enum ProjectInspector {
                     installedName = installed == true ? n.name : nil
                     manufacturer = n.manufacturer
                 }
-                return Plugin(container: container, slot: slot, name: name, kind: "audio_unit", component: "\(t):\(sub):\(manu)",
+                // Logic truncates stored names (~11 chars); prefer the installed plug-in's full name.
+                return Plugin(container: container, slot: slot, name: installedName ?? name, kind: "audio_unit", component: "\(t):\(sub):\(manu)",
                               manufacturer: manufacturer ?? manu, preset: preset, installed: installed, installedName: installedName)
             }
             i += 1

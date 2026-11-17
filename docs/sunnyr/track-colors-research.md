@@ -73,3 +73,11 @@ palette / read / set (offline, closed project, backup first) / set_live (palette
 selected tracks) / list_backups / restore_backup. Code in `Sources/SunnyRStudio/TrackColors/`.
 `set_live` palette geometry is derived from screenshots (insets in TrackColorLive.Geometry) and has
 not yet been exercised live.
+
+## Other ProjectData findings (2026-11-17)
+- Plug-in instance = `AuCU`; header +14 u16 = container, +18 u16 = slot. Strip (`Envi`) → container:
+  u16 at the first even offset after the name, minus 1.
+- Markers: `EvSq` 48-byte events type 0x12, u32 tick at +4 (960 PPQ, bar 1 = 38400), byte +16 → `TxSq`
+  object `0000XX00` holding the name (plain text after a 50-byte header, or RTF). One EvSq per marker set.
+- Tempo: `EvSq` events type 0x60, u32 BPM×10000 at +16.
+- `.cst` / `#Root.cst` files are bare record streams (no ProjectData header).

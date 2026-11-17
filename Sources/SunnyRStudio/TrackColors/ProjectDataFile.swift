@@ -24,9 +24,14 @@ public struct ProjectDataFile {
         public let kind: Int
         /// File offset of the color byte.
         public let colorOffset: Int
+        /// Plug-in container (AuCU header +14) this strip owns, if any. Stored as container+1 in
+        /// a u16 right after the name, at the next even offset. Inferred from templates where
+        /// every strip's chain matched its name (e.g. "|| ms EQ" → Pro-Q 3, Click → Klopfgeist).
+        public let pluginContainer: Int?
 
         enum CodingKeys: String, CodingKey {
             case name, kind
+            case pluginContainer = "plugin_container"
             case objectID = "object_id", colorID = "color_id", colorFlag = "color_flag", colorOffset = "color_offset"
         }
     }
@@ -120,10 +125,16 @@ public struct ProjectDataFile {
             let len = Int(b[po + Self.nameLengthOffset])
             guard len > 0, Self.nameOffset + len <= r.payloadLength else { return nil }
             let name = String(decoding: b[po + Self.nameOffset..<po + Self.nameOffset + len], as: UTF8.self)
+            var container: Int?
+            let co = (Self.nameOffset + len + 1) & ~1
+            if co + 2 <= r.payloadLength {
+                let v = Int(b[po + co]) | Int(b[po + co + 1]) << 8
+                if v > 0 && v < 0xFF00 { container = v - 1 }
+            }
             return Strip(
                 objectID: r.objectID, name: name,
                 colorID: Int(b[po + Self.colorOffset]), colorFlag: Int(b[po + Self.flagOffset]),
-                kind: Int(b[po + 45]), colorOffset: po + Self.colorOffset
+                kind: Int(b[po + 45]), colorOffset: po + Self.colorOffset, pluginContainer: container
             )
         }
     }

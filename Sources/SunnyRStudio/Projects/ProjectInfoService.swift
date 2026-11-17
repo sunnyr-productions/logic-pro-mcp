@@ -58,14 +58,19 @@ public actor ProjectInfoService {
             let plugins = ProjectInspector.plugins(in: file, names: table)
             let system: Set<String> = ["No Output", "MIDI Click", "(Folder)", "Sequencer Input", "Physical Input",
                                        "Input View", "Input Notes", "Preview", "Click", "Master", "Stereo Out", "Output"]
-            let strips = file.strips.filter { !system.contains($0.name) }
+            let containersWithPlugins = Set(plugins.map(\.container))
+            let strips = file.strips.filter { s in
+                !system.contains(s.name) || s.pluginContainer.map(containersWithPlugins.contains) == true
+            }
             let saved = ProjectInspector.metadata(loc)["LastSavedFrom"] as? String ?? ""
+            let byContainer = Dictionary(grouping: plugins, by: \.container)
             let stripValues: [Value] = strips.map { s in
                 let color = TrackColorPalette.entry(s.colorID)?.name ?? "id \(s.colorID)"
-                return .object(["name": .string(s.name), "object_id": .string(s.objectID), "color": .string(color)])
+                let chain = s.pluginContainer.flatMap { byContainer[$0] }?.sorted { $0.slot < $1.slot }.map { Value.string($0.name) } ?? []
+                return .object(["name": .string(s.name), "object_id": .string(s.objectID), "color": .string(color), "plugins": .array(chain)])
             }
             let missing: [String] = Array(Set(plugins.filter { $0.installed == false }.map { "\($0.name) (\($0.component ?? "?"))" })).sorted()
-            var note = "Reflects the last save. track_strips = named channel strips (tracks, auxes, buses). Plug-ins are listed by internal container, not yet by track name."
+            var note = "Reflects the last save. track_strips = named channel strips (tracks, auxes, buses). Each strip lists its plug-in chain in slot order."
             if !saved.contains("Logic Pro 13") {
                 note += " Colors were decoded for Logic 13 projects; this one was saved by \(saved.isEmpty ? "an unknown version" : saved), so colors may be off."
             }
@@ -88,10 +93,16 @@ public actor ProjectInfoService {
             let file = try ProjectDataFile(contentsOf: loc.projectData)
             var plugins = ProjectInspector.plugins(in: file, names: table)
             if p["missing_only"]?.boolValue == true { plugins = plugins.filter { $0.installed == false } }
+            var owner: [Int: String] = [:]
+            for s in file.strips { if let c = s.pluginContainer, owner[c] == nil { owner[c] = s.name } }
             let usage = Dictionary(grouping: plugins, by: { $0.name }).mapValues(\.count)
             return .object([
                 "project": .string(loc.project.path),
-                "plugins": try Value(plugins),
+                "plugins": .array(try plugins.map { pl in
+                    var v = try Value(pl).objectValue ?? [:]
+                    v["track"] = owner[pl.container].map(Value.string) ?? .null
+                    return .object(v)
+                }),
                 "usage": .object(usage.mapValues { .int($0) }),
             ])
 

@@ -160,3 +160,14 @@ private func makeProject(name: String = "Song") throws -> (root: URL, project: U
         #expect(ProjectTimeline.text(rtf) == "Pre Chorus")
     }
 }
+
+@Suite struct StripContainerTests {
+    @Test func fixtureStripsPointAtTheirPluginContainers() throws {
+        let url = try #require(Bundle.module.url(forResource: "ColorExp-B", withExtension: "ProjectData", subdirectory: "Fixtures"))
+        let f = try ProjectDataFile(contentsOf: url)
+        let c = Dictionary(uniqueKeysWithValues: f.strips.filter { $0.name.hasPrefix("Audio") }.map { ($0.name, $0.pluginContainer) })
+        #expect(c == ["Audio 1": 0, "Audio 2": 1, "Audio 3": 2])
+        let containers = Set(ProjectInspector.plugins(in: f, names: nil).map(\.container))
+        #expect(containers.isSuperset(of: [0, 1, 2]))
+    }
+}

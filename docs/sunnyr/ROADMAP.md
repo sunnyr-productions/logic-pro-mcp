@@ -13,7 +13,8 @@ Guiding rule: prefer **files on disk** (exact, works with Logic closed or the Ma
 | `logic_plugin_manager` | categories, favorites, hide, nicknames | Tags database files (Logic quit) | unit tests; live write test pending |
 | `logic_track_colors` | palette, read, set (offline), set_live | ProjectData byte +155 / Colors palette click | offline write re-opened in Logic ✅; set_live not yet run live |
 | `logic_key_commands` | search, what-does-this-shortcut-do, conflicts, assign/unassign, backups | id→name catalog extracted from Logic.framework; prefs `KeyCommands` (Logic quit) | catalog vs defaults ✅; live write test pending |
-| `logic_project_info` | summary, plug-in inventory + missing plug-ins, find projects | MetaData.plist + ProjectData AuCU | real projects ✅ |
+| `logic_project_info` | summary (tracks + plug-in chains), plug-ins by track, missing plug-ins, tempo map + markers, hygiene (unreferenced/missing audio, backups), find projects | MetaData.plist + ProjectData (AuCU, Envi, EvSq, TxSq) | real projects ✅ |
+| `logic_library` | patches, channel strips, presets, templates: list/inspect/audit/backup/rename/trash | ~/Music/Audio Music Apps | your library ✅ |
 
 ## Next (ordered by value / feasibility)
 1. **Automation writing.** Guide: modes Read/Touch/Latch/Write (+Trim, Relative); track vs region automation;
@@ -22,21 +23,17 @@ Guiding rule: prefer **files on disk** (exact, works with Logic closed or the Ma
      during playback/cycle → records real automation. Then read back from ProjectData.
    - Offline path: differential save experiment (draw 2 points, save, diff) to learn the event format,
      then write ramps/curves directly. Needs ~5 min with the screen.
-2. **Track ↔ plug-in mapping.** Link AuCU containers to named strips (one differential save: insert a
-   plug-in on a known track) so project_info can say "Vox: Pro-Q 3, Decapitator".
+2. ~~Track ↔ plug-in mapping~~ done: strip u16 after the name = container + 1.
 3. **Settings.** Logic > Settings lives in `com.apple.logic10` prefs (opaque key names). Map the useful
    ones by differential reads (toggle in UI, diff prefs), then expose named get/set (Logic quit).
    Project settings live in ProjectData; same differential method.
-4. **Library management** (files): user Patches, Channel Strip Settings (`~/Music/Audio Music Apps/Channel
-   Strip Settings`), Plug-In Settings presets, Project Templates: list, search, back up, rename, tidy;
-   flag presets for plug-ins no longer installed.
-5. **Markers / arrangement markers / tempo / key / signature** — upstream covers some navigation;
-   writing markers via key commands (Create Marker ⌥', Rename) + Marker List. Offline read from
-   ProjectData once the marker record is identified.
+4. ~~Library management~~ done (logic_library).
+5. **Markers / tempo**: reading done (EvSq type 0x12 / 0x60). Writing offline needs record resizing
+   (inserting 48-byte events + TxSq records); live writing works through upstream create/rename_marker.
+   Arrangement markers and time-signature events not decoded yet.
 6. **Track organisation**: rename/reorder/hide/track stacks/icons. Upstream does rename/select;
    stacks and icons via menus + key commands (catalog makes any key command addressable).
-7. **Session hygiene**: missing plug-ins per project (done), unused audio files (MetaData
-   `UnusedAudioFiles`), project size, backups (`Project File Backups`), alternatives listing.
+7. ~~Session hygiene~~ done (project_info hygiene / trash_unreferenced_audio).
 8. **Bounce/export recipes**: stems (File > Export > All Tracks as Audio Files), mastering bounce;
    upstream has export plan/run — add presets and naming conventions.
 9. **Studio profile**: one JSON describing your preferences (default colors per instrument family,
