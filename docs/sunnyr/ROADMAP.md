@@ -10,23 +10,23 @@ Guiding rule: prefer **files on disk** (exact, works with Logic closed or the Ma
 ## Done
 | Tool | What | How | Verified |
 |---|---|---|---|
-| `logic_plugin_manager` | categories, favorites, hide, nicknames | Tags database files (Logic quit) | unit tests; live write test pending |
-| `logic_track_colors` | palette, read, set (offline), set_live | ProjectData byte +155 / Colors palette click | offline write re-opened in Logic ✅; set_live not yet run live |
-| `logic_key_commands` | search, what-does-this-shortcut-do, conflicts, assign/unassign, backups | id→name catalog extracted from Logic.framework; prefs `KeyCommands` (Logic quit) | catalog vs defaults ✅; write survived a Logic launch + quit ✅ (in-UI check pending) |
+| `logic_plugin_manager` | categories, favorites, hide, nicknames | Tags database files (Logic quit) | write → Logic sidebar showed the category with its plug-in ✅ |
+| `logic_track_colors` | palette, read, set (offline), set_live | ProjectData byte +155 / Colors palette click | offline write re-opened in Logic ✅; set_live clicked + verified ✅ |
+| `logic_key_commands` | search, what-does-this-shortcut-do, conflicts, assign/unassign, backups | id→name catalog extracted from Logic.framework; prefs `KeyCommands` (Logic quit) | catalog vs defaults ✅; assigned shortcut opened its window in Logic ✅ |
 | `logic_project_info` | summary (tracks + plug-in chains), plug-ins by track, missing plug-ins, tempo map + markers, hygiene (unreferenced/missing audio, backups), find projects | MetaData.plist + ProjectData (AuCU, Envi, EvSq, TxSq) | real projects ✅ |
 | `logic_library` | patches, channel strips, presets, templates: list/inspect/audit/backup/rename/trash | ~/Music/Audio Music Apps | your library ✅ |
 | `logic_settings` | search/get/set app settings, snapshot + diff to map any Settings control | prefs `com.apple.logic10` (Logic quit) | write survived a Logic launch + quit ✅ |
+| `logic_automation` | read lanes (volume in dB), write volume / raw parameter points, clear | ProjectData *Automation MSeq/EvSq | drawn curve decoded ✅; offline write opened in Logic with ramps ✅ |
 | `logic_track_colors auto_color` | color strips by name rules (drums red, bass orange, …) | ProjectData +155 | dry run on a real session ✅ |
 
 ## Needs you at the Mac
-- Automation decoding (draw 2 points, save) — then offline automation writing.
-- `set_live` palette click (one run to confirm the geometry).
-- Press a shortcut assigned by `logic_key_commands` inside Logic (final in-UI check).
-- Plug-in Manager: one write with Logic quit, then look at the sidebar.
 - Studio profile: your color/naming/chain preferences.
+- Naming automation parameter numbers beyond volume (pan, sends, plug-in params): one more drawn lane each.
 
 ## Next (ordered by value / feasibility)
-1. **Automation writing.** Guide: modes Read/Touch/Latch/Write (+Trim, Relative); track vs region automation;
+1. ~~Automation writing~~ done for volume (and raw parameters). Next: name pan/send/plug-in parameter
+   numbers. Guide notes kept below.
+   Guide: modes Read/Touch/Latch/Write (+Trim, Relative); track vs region automation;
    Mix > Convert Automation; Automation Event List (⌃⌘E); Automation Quick Access.
    - Live path: set mode (Latch) on the track + move the parameter via MCU/CoreMIDI (upstream channels)
      during playback/cycle → records real automation. Then read back from ProjectData.

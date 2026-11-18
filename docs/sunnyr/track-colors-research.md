@@ -81,3 +81,15 @@ not yet been exercised live.
   object `0000XX00` holding the name (plain text after a 50-byte header, or RTF). One EvSq per marker set.
 - Tempo: `EvSq` events type 0x60, u32 BPM×10000 at +16.
 - `.cst` / `#Root.cst` files are bare record streams (no ProjectData header).
+
+## Track automation (2026-11-17, drawn live + offline write verified)
+- Each strip has an `*Automation` MSeq; payload +8 = sequence number, +234 = the strip's Envi id
+  (low byte). Undo snapshots create extra MSeqs for the same strip; the live one is the lowest
+  sequence number.
+- Its events are in the EvSq whose header +8..12 = the MSeq object id and header +14 (u16) = the
+  sequence number. 16-byte events: type 0x50, u32 tick at +4 (bar 1 = 38400, 960 PPQ), u32 value at +8,
+  parameter at +12 (7 = volume), flags at +15 (0 = node, 64 = Logic-generated ramp step every 15
+  ticks, 128 = selected, 1 = seen on last node). Ends with the 0xF1 end-of-sequence row.
+- Volume value / 2^24 = Logic's 0..127 fader scale; dB = 40·log10(v/90) (90 = 0 dB, 127 = +6 dB).
+- Offline write: replace the EvSq payload with nodes only (no ramp steps), fix the record length
+  (+28) and the file length at offset 16 (= file size − 24). Logic 13 opened it and drew the ramps.

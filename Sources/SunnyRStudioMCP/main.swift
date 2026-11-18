@@ -203,14 +203,41 @@ let settingsTool = Tool(
     annotations: .init(title: "Logic Pro settings", readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false)
 )
 
+let automation = AutomationService()
+
+let automationTool = Tool(
+    name: "logic_automation",
+    title: "Logic Pro track automation",
+    description: """
+    Read and write track automation in saved Logic projects (format decoded from Logic 13). Writes edit the \
+    project file, so the project must NOT be open in Logic; ProjectData is backed up first (restore with \
+    logic_track_colors restore_backup). Logic draws the ramps between the points you write.
+    - read -> { project, strip?: name or object id }  every lane: parameter number, points (bar, value, dB for volume)
+    - write_volume -> { project, strip, points: [{ bar, db }], dry_run? }  replaces that strip's volume automation
+      (bar may be fractional, e.g. 9.5; db <= +6; 0 dB = unity)
+    - write_raw -> { project, strip, parameter, points: [{ bar, value 0...127 }], dry_run? }  any parameter number
+      already seen in read (e.g. pan/sends/plug-in params); value uses Logic's 0-127 automation scale
+    - clear -> { project, strip, parameter?: (default 7 = volume), dry_run? }
+    """,
+    inputSchema: .object([
+        "type": "object",
+        "properties": .object([
+            "command": .object(["type": "string", "enum": .array(AutomationService.commands.map { .string($0) })]),
+            "params": .object(["type": "object", "description": "Command parameters (see description)."]),
+        ]),
+        "required": .array(["command"]),
+    ]),
+    annotations: .init(title: "Logic Pro track automation", readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false)
+)
+
 let server = Server(
     name: "logic-studio",
-    version: "0.5.0",
+    version: "0.6.0",
     capabilities: .init(tools: .init(listChanged: false))
 )
 
 await server.withMethodHandler(ListTools.self) { _ in
-    ListTools.Result(tools: [pluginManagerTool, trackColorsTool, keyCommandsTool, projectInfoTool, libraryTool, settingsTool])
+    ListTools.Result(tools: [pluginManagerTool, trackColorsTool, keyCommandsTool, projectInfoTool, libraryTool, settingsTool, automationTool])
 }
 
 await server.withMethodHandler(CallTool.self) { params in
@@ -231,6 +258,8 @@ await server.withMethodHandler(CallTool.self) { params in
         (value, isError) = await library.handle(command, cmdParams)
     case settingsTool.name:
         (value, isError) = await settings.handle(command, cmdParams)
+    case automationTool.name:
+        (value, isError) = await automation.handle(command, cmdParams)
     default:
         return CallTool.Result(content: [.text(text: "Unknown tool \(params.name)", annotations: nil, _meta: nil)], isError: true)
     }

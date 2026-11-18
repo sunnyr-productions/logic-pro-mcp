@@ -43,7 +43,7 @@ public struct ProjectDataFile {
     static let nameOffset = 160
 
     public private(set) var data: Data
-    public let records: [Record]
+    public private(set) var records: [Record]
 
     public init(data: Data) throws {
         self.data = data
@@ -137,6 +137,25 @@ public struct ProjectDataFile {
                 kind: Int(b[po + 45]), colorOffset: po + Self.colorOffset, pluginContainer: container
             )
         }
+    }
+
+    /// Replaces one record's payload (resizing it), fixes its length field and the file-level length
+    /// at offset 16 (file size − 24), then re-walks the result as a check.
+    public mutating func replacePayload(recordIndex: Int, with payload: [UInt8]) throws {
+        let r = records[recordIndex]
+        var header = [UInt8](data[data.startIndex + r.offset..<data.startIndex + r.payloadOffset])
+        let len = UInt64(payload.count)
+        for k in 0..<8 { header[28 + k] = UInt8(truncatingIfNeeded: len >> (8 * UInt64(k))) }
+        var b = [UInt8](data)
+        b.replaceSubrange(r.offset..<r.payloadOffset + r.payloadLength, with: header + payload)
+        let isProjectData = b.count > 24 && b[0] == 0x23 && b[1] == 0x47 && b[2] == 0xC0 && b[3] == 0xAB
+        if isProjectData {
+            let total = UInt64(b.count - 24)
+            for k in 0..<8 { b[16 + k] = UInt8(truncatingIfNeeded: total >> (8 * UInt64(k))) }
+        }
+        let check = isProjectData ? try ProjectDataFile(data: Data(b)) : try ProjectDataFile(recordStream: Data(b))
+        guard check.records.count == records.count else { throw StudioError("internal", "Record count changed after rewrite") }
+        self = check
     }
 
     /// Sets the color byte of each strip. Length-preserving; re-walks the result as a check.
