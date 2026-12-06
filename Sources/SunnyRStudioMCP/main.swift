@@ -230,14 +230,40 @@ let automationTool = Tool(
     annotations: .init(title: "Logic Pro track automation", readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false)
 )
 
+let studioProfile = StudioProfileService(trackColorService: trackColors)
+
+let studioProfileTool = Tool(
+    name: "logic_studio_profile",
+    title: "Sunny*R Studio Profile",
+    description: """
+    Read, save, and apply the user's Sunny*R studio profile (~/Library/Application Support/SunnyRStudio/studio-profile.json): \
+    project sample-rate/grid defaults, naming & export rules, instrument-family auto-color rules, START26 channel-strip & bus \
+    chains, routing conventions, and template map.
+    - get -> {}  active profile JSON and whether loaded from disk or built-in default
+    - save -> { profile?: StudioProfile JSON, reset_default?: Bool, dry_run?: Bool }  validate and write studio-profile.json
+    - check_project -> { project: .logicx path, alternative?: Int, mode?: "song" | "game" }  audit a saved project against \
+      profile sample rate, time signature, installed plug-ins, strip colors, and (in game mode) stem-bounce readiness
+    - apply_colors -> { project: .logicx path, alternative?: Int, dry_run?: Bool }  apply the profile's color rules offline
+    """,
+    inputSchema: .object([
+        "type": "object",
+        "properties": .object([
+            "command": .object(["type": "string", "enum": .array(StudioProfileService.commands.map { .string($0) })]),
+            "params": .object(["type": "object", "description": "Command parameters (see description)."]),
+        ]),
+        "required": .array(["command"]),
+    ]),
+    annotations: .init(title: "Sunny*R Studio Profile", readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false)
+)
+
 let server = Server(
     name: "logic-studio",
-    version: "0.6.0",
+    version: "0.7.0",
     capabilities: .init(tools: .init(listChanged: false))
 )
 
 await server.withMethodHandler(ListTools.self) { _ in
-    ListTools.Result(tools: [pluginManagerTool, trackColorsTool, keyCommandsTool, projectInfoTool, libraryTool, settingsTool, automationTool])
+    ListTools.Result(tools: [pluginManagerTool, trackColorsTool, keyCommandsTool, projectInfoTool, libraryTool, settingsTool, automationTool, studioProfileTool])
 }
 
 await server.withMethodHandler(CallTool.self) { params in
@@ -260,6 +286,8 @@ await server.withMethodHandler(CallTool.self) { params in
         (value, isError) = await settings.handle(command, cmdParams)
     case automationTool.name:
         (value, isError) = await automation.handle(command, cmdParams)
+    case studioProfileTool.name:
+        (value, isError) = await studioProfile.handle(command, cmdParams)
     default:
         return CallTool.Result(content: [.text(text: "Unknown tool \(params.name)", annotations: nil, _meta: nil)], isError: true)
     }

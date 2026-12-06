@@ -8,16 +8,19 @@ public actor TrackColorService {
         .appendingPathComponent("Library/Application Support/SunnyRStudio/ProjectDataBackups")
 
     let backupDirectory: URL
+    let profileURL: URL
     let keepBackups: Int
     /// Titles of Logic's windows, or nil if they can't be read (Logic running, no AX permission).
     let logicWindowTitles: @Sendable () -> [String]?
 
     public init(
         backupDirectory: URL = TrackColorService.defaultBackupDirectory,
+        profileURL: URL = StudioProfile.defaultURL,
         keepBackups: Int = 50,
         logicWindowTitles: @escaping @Sendable () -> [String]? = { TrackColorLive.windowTitles() }
     ) {
         self.backupDirectory = backupDirectory
+        self.profileURL = profileURL
         self.keepBackups = keepBackups
         self.logicWindowTitles = logicWindowTitles
     }
@@ -95,7 +98,7 @@ public actor TrackColorService {
         case "auto_color":
             let loc = try locate(p)
             var file = try ProjectDataFile(contentsOf: loc.projectData)
-            let rules = try Self.rules(p["rules"])
+            let rules = try Self.rules(p["rules"], profileURL: profileURL)
             let skip: Set<String> = ["No Output", "MIDI Click", "(Folder)", "Sequencer Input", "Physical Input", "Input View",
                                      "Input Notes", "Preview", "Click", "Master", "Stereo Out", "Output", "Not Assigned"]
             var plan: [(ProjectDataFile.Strip, Int, String)] = []
@@ -188,21 +191,13 @@ public actor TrackColorService {
 
     struct Rule { let label: String; let words: [String]; let color: Int }
 
-    /// Default family colors; override with rules: [{ match: ["kick","snare"], color: "red" }].
-    static let defaultRules: [(String, [String], String)] = [
-        ("drums", ["kick", "snare", "hat", "tom", "drum", "perc", "clap", "cymbal", "overhead", "oh ", "room", "808", "dmd", "beat"], "medium red"),
-        ("bass", ["bass", "sub"], "medium orange"),
-        ("guitar", ["guitar", "gtr", "strat", "acoustic"], "medium gold"),
-        ("keys", ["piano", "keys", "rhodes", "wurli", "organ", "clav"], "medium olive"),
-        ("synth", ["synth", "pad", "lead", "arp", "prophet", "juno", "moog"], "medium teal"),
-        ("vocals", ["vox", "vocal", "voice", "lead vox", "bgv", "harmony", "adlib", "choir"], "medium violet"),
-        ("fx & returns", ["verb", "reverb", "dly", "delay", "fx", "crush"], "dark cobalt"),
-        ("buses", ["bus", "pre", "post", "mid", "sides", "out"], "dark azure"),
-    ]
+    /// Default family colors (vocals before synth so "Lead Vox" resolves to vocals); override with rules or StudioProfile.
+    static let defaultRules: [(String, [String], String)] = StudioProfile.defaultColorRules.map { ($0.label, $0.match, $0.color) }
 
-    static func rules(_ v: Value?) throws -> [Rule] {
+    static func rules(_ v: Value?, profileURL: URL = StudioProfile.defaultURL) throws -> [Rule] {
         guard let arr = v?.arrayValue else {
-            return try defaultRules.map { Rule(label: $0.0, words: $0.1, color: try TrackColorPalette.resolve($0.2)) }
+            let profileRules = StudioProfile.loadOrDefault(from: profileURL).profile.colors.rules
+            return try profileRules.map { Rule(label: $0.label, words: $0.match.map { $0.lowercased() }, color: try TrackColorPalette.resolve($0.color)) }
         }
         return try arr.enumerated().map { i, r in
             guard let o = r.objectValue else { throw StudioError("invalid_params", "Each rule is { match: [words], color }") }

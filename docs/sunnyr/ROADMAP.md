@@ -17,10 +17,10 @@ Guiding rule: prefer **files on disk** (exact, works with Logic closed or the Ma
 | `logic_library` | patches, channel strips, presets, templates: list/inspect/audit/backup/rename/trash | ~/Music/Audio Music Apps | your library ✅ |
 | `logic_settings` | search/get/set app settings, snapshot + diff to map any Settings control | prefs `com.apple.logic10` (Logic quit) | write survived a Logic launch + quit ✅ |
 | `logic_automation` | read lanes (volume in dB), write volume / raw parameter points, clear | ProjectData *Automation MSeq/EvSq | drawn curve decoded ✅; offline write opened in Logic with ramps ✅ |
-| `logic_track_colors auto_color` | color strips by name rules (drums red, bass orange, …) | ProjectData +155 | dry run on a real session ✅ |
+| `logic_track_colors auto_color` | color strips by name rules (vocals violet, drums red, bass orange, …; reads StudioProfile) | ProjectData +155 | dry run on a real session ✅ |
+| `logic_studio_profile` | get/save Sunny*R studio profile JSON (START26 chains, routing, export pattern, family colors), audit projects (`song` / `game` stem-bounce checks), apply profile colors | `~/Library/Application Support/SunnyRStudio/studio-profile.json` + ProjectData | unit tests + `01-first-lightlogicx` audit ✅ |
 
 ## Needs you at the Mac
-- Studio profile: your color/naming/chain preferences.
 - Naming automation parameter numbers beyond volume (pan, sends, plug-in params): one more drawn lane each.
 
 ## Next (ordered by value / feasibility)
@@ -46,9 +46,7 @@ Guiding rule: prefer **files on disk** (exact, works with Logic closed or the Ma
 7. ~~Session hygiene~~ done (project_info hygiene / trash_unreferenced_audio).
 8. **Bounce/export recipes**: stems (File > Export > All Tracks as Audio Files), mastering bounce;
    upstream has export plan/run — add presets and naming conventions.
-9. **Studio profile**: one JSON describing your preferences (color rules — auto_color takes them today —
-   naming rules, key-command overrides, favorite plug-in chains) applied by the tools above. Needs your
-   preferences.
+9. ~~Studio profile~~ done (`logic_studio_profile`, persisted at `~/Library/Application Support/SunnyRStudio/studio-profile.json` and read by `auto_color`).
 
 ## Logic 13 features worth knowing (from "What's new in Logic Pro 13")
 Intelligent assistant (Creator Studio, beta), unified Browser (incl. Splice), Stem Splitter for drum
