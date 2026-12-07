@@ -21,6 +21,9 @@ Guiding rule: prefer **files on disk** (exact, works with Logic closed or the Ma
 | `logic_studio_profile` | get/save Sunny*R studio profile JSON (START26 chains, routing, export pattern, family colors), audit projects (`song` / `game` stem-bounce checks), apply profile colors | `~/Library/Application Support/SunnyRStudio/studio-profile.json` + ProjectData | unit tests + `01-first-lightlogicx` audit ✅ |
 | `logic_markers` | read/write/every/delete/clear named markers on the marker track (offline, backup first) | ProjectData EvSq 0x16/4 (48-byte 0x12 events) + TxSq 0x20 plain-text records, inserted before UStk | template copy: 15 markers "Bar 1"…"Bar 57" written closed, Logic opened it showing all 15 in the Marker List ✅ (2026-12-06) |
 | `logic_project_info tracks` | Tracks-area rows in order with stack nesting; each stack with its subtracks | ProjectData arrange MSeq 0x17/4 → `Trak` rows (Envi index +8, level +14, stack bit 0x40 at +40) | template: Foundation_Ln1 ⊃ Electronic Pop (24 kit pieces), Low_Ln2 ⊃ Bass, Body_Ln3 ⊃ Keys/Synth/Guitar, Lead_Ln4 ⊃ Vocals ✅ (unit test on the saved template) |
+| `logic_stacks` | live track stacks: `list`, `expand`, `collapse`, `create_in_stack` (Duplicate Settings + `AXValue` rename, Stage Manager on-stage guard) | AX + HID click (`LogicLiveUI`) + `ProjectTracks` | unit-tested (`LiveToolsTests`); live click path awaits Accessibility grant on host |
+| `logic_strip_plugins` | `list`, `resolve_menu`, `insert`, `remove`, `bypass` Audio FX plug-ins (built-ins + installed 3rd-party AUs) | Mixer AX slots + `PluginNameTable` + offline `ProjectInspector` | unit-tested (`LiveToolsTests`); live Mixer path awaits Accessibility grant on host |
+| `logic_aux` | `list`, `create` (with optional `name` and `input_bus`), `rename` Auxiliary channel strips | Mixer Options menu + `AXValue` rename + offline `ProjectDataFile` | unit-tested (`LiveToolsTests`); live Mixer path awaits Accessibility grant on host |
 
 ## Needs you at the Mac
 - Naming automation parameter numbers beyond volume (pan, sends, plug-in params): one more drawn lane each.
@@ -43,24 +46,11 @@ Guiding rule: prefer **files on disk** (exact, works with Logic closed or the Ma
 5. ~~**Markers**~~ done: offline writing (`logic_markers`). Marker sequence = EvSq class 0x16 index 4
    (header +6 / +10), present even when empty; text ids step by 4 and are shared with every TxSq.
    Still open: tempo-map writing, arrangement markers (EvSq class 0x05, length at +28), time signatures.
-6. **Track stacks, live** (findings 2026-12-06, Logic 13.0, not yet a tool):
-   - Headers: `AXGroup "Tracks header"` → `AXLayoutItem "Track N “name”"`; a stack row has an `AXDisclosureTriangle`
-     (value 0 closed / 1 open). Numbers count hidden rows, so a closed stack at N followed by M hides M−N−1
-     descendants. AX gives no indentation; nesting comes from those gaps or from the saved file (`tracks`).
-   - AXPress on the triangle returns success and does nothing (also frontmost); so does AXSelectedChildren /
-     AXFocused for selection (upstream's "live-verified" select path). A HID click at the AX frame works, but only
-     with Logic frontmost and its window on stage (under Stage Manager an off-stage window is a 160×180 thumbnail,
-     which is also why background screenshots come out distorted).
-   - Track ▸ New Audio Track with a subtrack selected puts the track AFTER the stack, at top level.
-     Track ▸ Other ▸ New Track With Duplicate Settings puts it directly below the selected subtrack, INSIDE the
-     stack (verified by the closed-stack gap growing 3 → 4); it inherits that subtrack's type and channel strip.
-   - Rename: Track ▸ Rename Track did not focus an editor; double-click on the name field opens Logic's editor
-     (focused AXTextField, settable). Typing with CGEvent keystrokes is unsafe: when the editor is not open the
-     letters are key commands (it fired ⌘D, ⌘E export dialog and ⌘S on the test copy). Set the editor's AXValue
-     instead, then confirm, and only after reading back that the focused element IS that editor.
-   Plan: `logic_stacks` live tool = list (visible headers + gaps + saved-file nesting), expand/collapse (HID click,
-   restore cursor and previous app), create_in_stack (expand, select subtrack by click, Duplicate Settings,
-   rename via editor AXValue, verify by collapse gap).
+6. ~~**Track stacks, live**~~ implemented (`logic_stacks` + shared `LogicLiveUI` Stage Manager / `AXValue` robustness layer, plus `logic_strip_plugins` and `logic_aux`). Robustness rules enforced in `LogicLiveUI`:
+   - Stage Manager off-stage thumbnail guard rejects windows `< 350×250 pt` (off-stage thumbnails are `~160×180 pt`).
+   - HID clicks at AX frames restore cursor position and previously frontmost app.
+   - Track/aux renaming NEVER sends raw keystrokes: double-clicks label, verifies `kAXFocusedUIElementAttribute` is `AXTextField`, sets `kAXValueAttribute` directly, and confirms only while that editor is focused.
+   - Mixer-dependent tools automatically reveal the Mixer via `View ▸ Show Mixer` if hidden.
 7. **Track organisation**: rename/reorder/hide/track stacks/icons. Upstream does rename/select;
    stacks and icons via menus + key commands (catalog makes any key command addressable).
 7. ~~Session hygiene~~ done (project_info hygiene / trash_unreferenced_audio).

@@ -286,14 +286,94 @@ let markersTool = Tool(
     annotations: .init(title: "Logic Pro markers (offline)", readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false)
 )
 
+let stacks = TrackStackService()
+
+let stacksTool = Tool(
+    name: "logic_stacks",
+    title: "Logic Pro track stacks (live)",
+    description: """
+    Inspect, expand/collapse, and create tracks inside Logic Pro track stacks (Logic 13.0). Guards against \
+    Stage Manager off-stage thumbnails (160x180), uses HID clicks at AX frames (restoring cursor and prior app), \
+    and renames via inline AXTextField AXValue (never raw keystrokes).
+    - list -> { project?: .logicx path, offline_only?: Bool }  visible headers + hidden counts from track-number gaps, \
+      plus saved-file stack nesting when project is provided
+    - expand -> { stack: name or track number }  HID-clicks the stack's disclosure triangle and verifies expanded
+    - collapse -> { stack: name or track number }  HID-clicks the stack's disclosure triangle and verifies collapsed
+    - create_in_stack -> { stack: name or number, template_subtrack?: name, name?: new name, restore_collapsed?: Bool } \
+      expands stack, selects subtrack, runs Track > Other > New Track With Duplicate Settings, and optionally renames via AXValue
+    """,
+    inputSchema: .object([
+        "type": "object",
+        "properties": .object([
+            "command": .object(["type": "string", "enum": .array(TrackStackService.commands.map { .string($0) })]),
+            "params": .object(["type": "object", "description": "Command parameters (see description)."]),
+        ]),
+        "required": .array(["command"]),
+    ]),
+    annotations: .init(title: "Logic Pro track stacks (live)", readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false)
+)
+
+let stripPlugins = StripPluginService()
+
+let stripPluginsTool = Tool(
+    name: "logic_strip_plugins",
+    title: "Logic Pro strip plug-ins",
+    description: """
+    List, insert, remove, and bypass Audio FX plug-ins (built-ins and third-party Audio Units) on a Logic Pro \
+    channel strip. Automatically ensures the Mixer is visible and Logic's window is on-stage.
+    - list -> { strip: name, project?: .logicx path }  Audio FX slots (offline from saved project if project given, else live Mixer)
+    - resolve_menu -> { plugin: name, category?, manufacturer?, format?: "Stereo", menu_path?: [String] }  preview resolved Audio FX menu path
+    - insert -> { strip: name, plugin: name, slot?: 1-based Int, category?, manufacturer?, format?: "Stereo", menu_path?: [String] }
+    - remove -> { strip: name, slot?: 1-based Int, plugin?: name }  selects "No Plug-in" on that slot
+    - bypass -> { strip: name, bypassed: Bool, slot?: 1-based Int, plugin?: name }  toggles bypass only if state differs
+    """,
+    inputSchema: .object([
+        "type": "object",
+        "properties": .object([
+            "command": .object(["type": "string", "enum": .array(StripPluginService.commands.map { .string($0) })]),
+            "params": .object(["type": "object", "description": "Command parameters (see description)."]),
+        ]),
+        "required": .array(["command"]),
+    ]),
+    annotations: .init(title: "Logic Pro strip plug-ins", readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false)
+)
+
+let auxChannels = AuxChannelService()
+
+let auxChannelsTool = Tool(
+    name: "logic_aux",
+    title: "Logic Pro aux channel strips",
+    description: """
+    List, create, and safely rename Auxiliary channel strips in Logic Pro's Mixer (ensuring Mixer is visible and \
+    on-stage, and renaming via inline AXTextField AXValue with zero raw keystrokes).
+    - list -> { project?: .logicx path }  lists aux/bus strips (offline from saved project if project given, else live Mixer)
+    - create -> { name?: String, input_bus?: String (e.g. "Bus 21") }  triggers Options > Create New Auxiliary Channel Strip, \
+      optionally renames it via AXValue and routes its Bus input
+    - rename -> { from: String, to: String }  safely renames an existing Aux strip via AXValue
+    """,
+    inputSchema: .object([
+        "type": "object",
+        "properties": .object([
+            "command": .object(["type": "string", "enum": .array(AuxChannelService.commands.map { .string($0) })]),
+            "params": .object(["type": "object", "description": "Command parameters (see description)."]),
+        ]),
+        "required": .array(["command"]),
+    ]),
+    annotations: .init(title: "Logic Pro aux channel strips", readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false)
+)
+
 let server = Server(
     name: "logic-studio",
-    version: "0.8.0",
+    version: "0.9.0",
     capabilities: .init(tools: .init(listChanged: false))
 )
 
 await server.withMethodHandler(ListTools.self) { _ in
-    ListTools.Result(tools: [pluginManagerTool, trackColorsTool, keyCommandsTool, projectInfoTool, libraryTool, settingsTool, automationTool, studioProfileTool, markersTool])
+    ListTools.Result(tools: [
+        pluginManagerTool, trackColorsTool, keyCommandsTool, projectInfoTool, libraryTool,
+        settingsTool, automationTool, studioProfileTool, markersTool,
+        stacksTool, stripPluginsTool, auxChannelsTool,
+    ])
 }
 
 await server.withMethodHandler(CallTool.self) { params in
@@ -320,6 +400,12 @@ await server.withMethodHandler(CallTool.self) { params in
         (value, isError) = await studioProfile.handle(command, cmdParams)
     case markersTool.name:
         (value, isError) = await markers.handle(command, cmdParams)
+    case stacksTool.name:
+        (value, isError) = await stacks.handle(command, cmdParams)
+    case stripPluginsTool.name:
+        (value, isError) = await stripPlugins.handle(command, cmdParams)
+    case auxChannelsTool.name:
+        (value, isError) = await auxChannels.handle(command, cmdParams)
     default:
         return CallTool.Result(content: [.text(text: "Unknown tool \(params.name)", annotations: nil, _meta: nil)], isError: true)
     }

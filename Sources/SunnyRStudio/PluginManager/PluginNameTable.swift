@@ -21,7 +21,7 @@ public struct PluginName: Sendable, Equatable {
 ///   third-party plug-ins Logic itself has no names for.
 /// - Logic built-ins and Apple AUs: Logic's own `DefaultPluginMapping.plist`.
 public struct PluginNameTable: Sendable {
-    private let audioUnits: [PluginID: PluginName]
+    let audioUnits: [PluginID: PluginName]
     private let logicMapping: [String: String]
 
     public init(audioUnits: [PluginID: PluginName], logicMapping: [String: String]) {
