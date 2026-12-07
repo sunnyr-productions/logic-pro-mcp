@@ -118,3 +118,30 @@ import Testing
         #expect(names?.first == "Bar 1" && names?.last == "Bar 57" && names?.count == 15)
     }
 }
+
+/// RhythmGame4LaneStart (Logic 13, 2026-12-06) after logic_markers every 1...57: four summing stacks, a Drum
+/// Machine Designer stack inside Foundation_Ln1, REF and Stereo Out at the top level.
+@Suite struct ProjectTracksTests {
+    func file() throws -> ProjectDataFile {
+        try ProjectDataFile(contentsOf: try #require(Bundle.module.url(forResource: "RhythmGame4Lane-Markers", withExtension: "ProjectData", subdirectory: "Fixtures")))
+    }
+
+    @Test func readsStackNesting() throws {
+        let rows = ProjectTracks.read(try file())
+        #expect(rows.count == 36)
+        #expect(rows.filter { $0.level == 0 }.map(\.name) == ["Foundation_Ln1", "Low_Ln2", "Body_Ln3", "Lead_Ln4", "REF", "Stereo Out"])
+        let stacks = ProjectTracks.stacks(rows)
+        #expect(stacks.map(\.name) == ["Foundation_Ln1", "Electronic Pop", "Low_Ln2", "Body_Ln3", "Lead_Ln4"])
+        #expect(stacks.first { $0.name == "Body_Ln3" }?.subtracks == ["Keys", "Synth", "Guitar"])
+        #expect(stacks.first { $0.name == "Low_Ln2" }?.subtracks == ["Bass"])
+        #expect(stacks.first { $0.name == "Lead_Ln4" }?.subtracks == ["Vocals"])
+        #expect(stacks.first { $0.name == "Foundation_Ln1" }?.subtracks == ["Electronic Pop"])
+        #expect(stacks.first { $0.name == "Electronic Pop" }?.subtracks.count == 24)
+        #expect(rows.first { $0.name == "REF" }?.parent == nil)
+    }
+
+    @Test func templateMarkersReadBack() throws {
+        let m = ProjectTimeline.read(try file()).markers
+        #expect(m.count == 15 && m.first?.name == "Bar 1" && m.last?.bar == 57)
+    }
+}

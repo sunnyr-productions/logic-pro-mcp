@@ -127,6 +127,8 @@ let projectInfoTool = Tool(
     - plugins -> { project, alternative?, missing_only?: Bool }  every plug-in instance: name, \
       component (type:subtype:manufacturer), preset, installed on this Mac
     - timeline -> { project, alternative? }  tempo map and markers (all marker sets) with bar positions
+    - tracks -> { project, alternative?, stack?: name }  Tracks-area rows in order with track-stack nesting, \
+      and each stack with its subtracks
     - find_projects -> { folders?: [paths] (default ~/Music/Logic, ~/Music, ~/Documents, ~/Desktop), \
       query?, include_templates?, limit? }  newest first, with tempo/key/track count
     - hygiene -> { project }  sizes (media, backups, undo), alternatives, audio files nobody references, \

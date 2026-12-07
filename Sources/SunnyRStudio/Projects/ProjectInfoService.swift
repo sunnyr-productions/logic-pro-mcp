@@ -3,7 +3,7 @@ import MCP
 
 /// Command layer for the `logic_project_info` tool (read-only).
 public actor ProjectInfoService {
-    public static let commands = ["summary", "plugins", "timeline", "find_projects", "hygiene", "trash_unreferenced_audio"]
+    public static let commands = ["summary", "plugins", "timeline", "tracks", "find_projects", "hygiene", "trash_unreferenced_audio"]
     let makeNames: @Sendable () -> PluginNameTable
     let logicWindowTitles: @Sendable () -> [String]?
     private var names: PluginNameTable?
@@ -154,6 +154,19 @@ public actor ProjectInfoService {
                 "tempo": try Value(t.tempo),
                 "markers": try Value(t.markers),
                 "note": "Ticks are 960 per quarter from bar 1. Bars assume the project's main time signature throughout; markers with set > 0 belong to other marker sets. \"##\" in a name is Logic's auto-number.",
+            ])
+
+        case "tracks":
+            let loc = try locate(p)
+            let file = try ProjectDataFile(contentsOf: loc.projectData)
+            let rows = ProjectTracks.read(file)
+            var stacks = ProjectTracks.stacks(rows)
+            if let q = p["stack"]?.stringValue?.lowercased() { stacks = stacks.filter { $0.name.lowercased() == q } }
+            return .object([
+                "project": .string(loc.project.path),
+                "tracks": try Value(rows),
+                "stacks": try Value(stacks),
+                "note": "Tracks-area rows in order with stack nesting (level 0 = top). A stack's subtracks are the rows one level deeper right after it. Reflects the last save.",
             ])
 
         case "hygiene":
