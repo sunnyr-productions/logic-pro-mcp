@@ -256,14 +256,42 @@ let studioProfileTool = Tool(
     annotations: .init(title: "Sunny*R Studio Profile", readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false)
 )
 
+let markers = MarkerService()
+
+let markersTool = Tool(
+    name: "logic_markers",
+    title: "Logic Pro markers (offline)",
+    description: """
+    Write named markers on the marker track of a SAVED Logic project (format decoded from Logic 13). Writes edit \
+    the project file, so the project must NOT be open in Logic (save and close it first); ProjectData is backed \
+    up first (restore with logic_track_colors restore_backup). Bars use the project's main time signature.
+    - read -> { project, alternative? }  markers on the marker track (tick, bar, name)
+    - write -> { project, markers: [{ bar, name }], mode?: add|replace (default add), dry_run? }  add keeps \
+      existing markers and renames one already at the same bar; replace removes all existing markers first
+    - every -> { project, to: last bar, from?: 1, step?: 4, name?: "Bar {bar}" ({bar}, {n} = 1-based count), \
+      mode?, dry_run? }  e.g. from 1 to 57 step 4 -> markers at bars 1, 5, 9 ... 57
+    - delete -> { project, bars: [Number], dry_run? } ; clear -> { project, dry_run? }
+    Names are written as plain text (Logic's default marker text style).
+    """,
+    inputSchema: .object([
+        "type": "object",
+        "properties": .object([
+            "command": .object(["type": "string", "enum": .array(MarkerService.commands.map { .string($0) })]),
+            "params": .object(["type": "object", "description": "Command parameters (see description)."]),
+        ]),
+        "required": .array(["command"]),
+    ]),
+    annotations: .init(title: "Logic Pro markers (offline)", readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false)
+)
+
 let server = Server(
     name: "logic-studio",
-    version: "0.7.0",
+    version: "0.8.0",
     capabilities: .init(tools: .init(listChanged: false))
 )
 
 await server.withMethodHandler(ListTools.self) { _ in
-    ListTools.Result(tools: [pluginManagerTool, trackColorsTool, keyCommandsTool, projectInfoTool, libraryTool, settingsTool, automationTool, studioProfileTool])
+    ListTools.Result(tools: [pluginManagerTool, trackColorsTool, keyCommandsTool, projectInfoTool, libraryTool, settingsTool, automationTool, studioProfileTool, markersTool])
 }
 
 await server.withMethodHandler(CallTool.self) { params in
@@ -288,6 +316,8 @@ await server.withMethodHandler(CallTool.self) { params in
         (value, isError) = await automation.handle(command, cmdParams)
     case studioProfileTool.name:
         (value, isError) = await studioProfile.handle(command, cmdParams)
+    case markersTool.name:
+        (value, isError) = await markers.handle(command, cmdParams)
     default:
         return CallTool.Result(content: [.text(text: "Unknown tool \(params.name)", annotations: nil, _meta: nil)], isError: true)
     }

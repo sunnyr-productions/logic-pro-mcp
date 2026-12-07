@@ -19,6 +19,7 @@ Guiding rule: prefer **files on disk** (exact, works with Logic closed or the Ma
 | `logic_automation` | read lanes (volume in dB), write volume / raw parameter points, clear | ProjectData *Automation MSeq/EvSq | drawn curve decoded ✅; offline write opened in Logic with ramps ✅ |
 | `logic_track_colors auto_color` | color strips by name rules (vocals violet, drums red, bass orange, …; reads StudioProfile) | ProjectData +155 | dry run on a real session ✅ |
 | `logic_studio_profile` | get/save Sunny*R studio profile JSON (START26 chains, routing, export pattern, family colors), audit projects (`song` / `game` stem-bounce checks), apply profile colors | `~/Library/Application Support/SunnyRStudio/studio-profile.json` + ProjectData | unit tests + `01-first-lightlogicx` audit ✅ |
+| `logic_markers` | read/write/every/delete/clear named markers on the marker track (offline, backup first) | ProjectData EvSq 0x16/4 (48-byte 0x12 events) + TxSq 0x20 plain-text records, inserted before UStk | template copy: 15 markers "Bar 1"…"Bar 57" written closed, Logic opened it showing all 15 in the Marker List ✅ (2026-12-06) |
 
 ## Needs you at the Mac
 - Naming automation parameter numbers beyond volume (pan, sends, plug-in params): one more drawn lane each.
@@ -38,9 +39,9 @@ Guiding rule: prefer **files on disk** (exact, works with Logic closed or the Ma
 3. **Settings**: app settings done (logic_settings). Next: add notes for more keys via snapshot/diff
    sessions; project settings live in ProjectData (same differential method).
 4. ~~Library management~~ done (logic_library).
-5. **Markers / tempo**: reading done (EvSq type 0x12 / 0x60). Writing offline needs record resizing
-   (inserting 48-byte events + TxSq records); live writing works through upstream create/rename_marker.
-   Arrangement markers and time-signature events not decoded yet.
+5. ~~**Markers**~~ done: offline writing (`logic_markers`). Marker sequence = EvSq class 0x16 index 4
+   (header +6 / +10), present even when empty; text ids step by 4 and are shared with every TxSq.
+   Still open: tempo-map writing, arrangement markers (EvSq class 0x05, length at +28), time signatures.
 6. **Track organisation**: rename/reorder/hide/track stacks/icons. Upstream does rename/select;
    stacks and icons via menus + key commands (catalog makes any key command addressable).
 7. ~~Session hygiene~~ done (project_info hygiene / trash_unreferenced_audio).

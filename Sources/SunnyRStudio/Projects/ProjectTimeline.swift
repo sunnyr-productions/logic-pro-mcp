@@ -5,7 +5,7 @@ import Foundation
 /// Events are 16-byte rows; a row's first byte is its type. Positions are u32 ticks at +4 with
 /// 960 ticks per quarter note and bar 1 at 38400.
 /// - Tempo (type 0x60): BPM × 10000 as u32 at +16.
-/// - Marker (type 0x12, 48 bytes): text record id in byte +17 → `TxSq` with object id `0000XX00`.
+/// - Marker (type 0x12, 48 bytes): text record id (u16) at +16 → `TxSq` with object id `0000LLHH`.
 ///   Text is plain (+24 == 0x14) or RTF (0x13); Logic's default name is "Marker ##" (auto number).
 /// Each marker-bearing EvSq is one marker set.
 public enum ProjectTimeline {
@@ -77,7 +77,7 @@ public enum ProjectTimeline {
                     continue
                 }
                 if type == 0x12, i + 48 <= end, pos >= origin, pos < 0x4000_0000 {
-                    let key = String(format: "0000%02x00", b[i + 16])
+                    let key = String(format: "0000%02x%02x", b[i + 16], b[i + 17])
                     let name = texts[key].flatMap(text) ?? "Marker"
                     let tick = pos - origin
                     markers.append(Marker(tick: tick, bar: (Double(tick) / ticksPerBar * 100).rounded() / 100 + 1,
